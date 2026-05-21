@@ -1,0 +1,7 @@
+model,MAE,RMSE,R2
+Baseline: Mean,52.81,60.82,-0.0069
+Baseline: Median,52.73,60.76,-0.0049
+Baseline: Charger-type Mean,52.8,60.85,-0.0078
+Ridge Regression,60.75,73.49,-0.4702
+Random Forest,60.2,73.22,-0.4595
+Gradient Boosting,59.82,73.04,-0.4522

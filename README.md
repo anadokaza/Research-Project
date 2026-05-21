@@ -1,1 +1,228 @@
-# Research-Project
+
+# Data-Driven EV Charging Station Recommendation
+
+A machine learning research project that predicts EV charging station occupancy and session duration to improve station recommendation for electric vehicle drivers.
+
+---
+
+## Abstract
+
+Electric vehicle adoption is accelerating, but charging infrastructure remains a source of friction — drivers frequently arrive at occupied stations with no reliable way to anticipate wait times. This project develops a data-driven recommendation system that combines real station infrastructure metadata from the Alternative Fuels Station Locator (AFDC/NREL) with session-level usage patterns to (a) predict whether a station will be occupied in the near future and (b) estimate expected session duration as a wait-time proxy. We evaluate three ML model families against meaningful baselines using time-based cross-validation and propose a combined recommendation scoring function that integrates both predictions.
+
+---
+
+## Research Questions
+
+**RQ1:** Can time and station-context features predict near-future station occupancy better than a peak-hour heuristic?
+
+**RQ2:** Are pre-session features sufficient to predict session duration (wait time), or does accurate wait estimation require real-time occupancy signals?
+
+---
+
+## Datasets
+
+| Dataset | Source | Description | Size |
+|---------|--------|-------------|------|
+| AFDC EV Station Locator | [NREL / U.S. DOE](https://afdc.energy.gov/stations) | Real station metadata: location, charger type, network, access, connector types | 103,813 EV stations |
+| EV Charging Patterns | [Kaggle](https://www.kaggle.com/datasets/valakhorasani/electric-vehicle-charging-patterns) | Synthetic session-level data: start/end time, energy, SoC, charger type, user type | 1,320 sessions |
+
+> **Data note:** The session dataset is synthetic. Station IDs are generic (`Station_391`) and cannot be joined to AFDC records. Results are proof-of-concept; the methodology is designed to generalise to real session data from utilities or EVSE network APIs.
+
+---
+
+## Methodology
+
+### Tasks
+
+| Task | Type | Target | Evaluation |
+|------|------|--------|------------|
+| A | Regression | `session_duration_minutes` | MAE, RMSE, R² |
+| B | Classification | `occupied_in_next_hour` | F1, AUC-ROC |
+
+### Models
+
+**Baselines**
+- Task A: Global mean predictor, global median predictor, charger-type mean predictor
+- Task B: Majority-class predictor, peak-hour heuristic (predict occupied 08:00–20:00)
+
+**ML Models**
+- Ridge Regression / Logistic Regression
+- Random Forest (200 estimators, class-balanced)
+- Gradient Boosting (200 estimators, learning rate 0.05)
+
+### Recommendation Scoring
+
+Given a user query at time *T*, the score for each candidate station *S* is:
+
+```
+score(S) = P(free) / (1 + predicted_duration_hours)
+```
+
+where `P(free) = 1 − P(occupied_in_next_hour)` from the Task B classifier and `predicted_duration` from the Task A regressor.
+
+### Validation
+
+All models are evaluated using 5-fold `TimeSeriesSplit` cross-validation, preserving temporal order. A final held-out test set covers the last 14 days of the observation window (2024-02-11 to 2024-02-24).
+
+---
+
+## Key Results
+
+### Task B — Occupancy Prediction
+
+| Model | Test F1 | Test AUC-ROC | CV F1 (5-fold) |
+|-------|---------|--------------|----------------|
+| Baseline: Peak-Hour Heuristic | 0.258 | — | 0.255 ± 0.005 |
+| Logistic Regression | 0.744 | 0.864 | 0.748 ± 0.007 |
+| Random Forest | 0.751 | 0.848 | 0.757 ± 0.006 |
+| **Gradient Boosting** | **0.756** | **0.847** | **0.761 ± 0.007** |
+
+ML models improve F1 by ~0.50 over the peak-hour heuristic on the held-out test set, and by ~0.51 in 5-fold CV, consistently across all folds. Feature ablation identifies `is_occupied` (current state) as the dominant signal: removing it alone drops CV F1 from 0.761 to 0.021.
+
+### Task A — Session Duration (Negative Result)
+
+| Model | Test MAE (min) | Test R² |
+|-------|----------------|---------|
+| Baseline: Global Mean | 52.81 | −0.007 |
+| Baseline: Charger-type Mean | 52.80 | −0.008 |
+| Ridge Regression | 60.75 | −0.470 |
+| Random Forest | 60.20 | −0.460 |
+| **Gradient Boosting** | **59.82** | **−0.452** |
+
+All ML models perform *worse* than the trivial mean predictor on the held-out test set (R² < −0.45). **Pre-session features alone are insufficient to predict session duration in this dataset.** This is a deliberate finding: it motivates future work using real-time occupancy APIs or richer arrival-state features. Cross-validation within the training window shows modest R² for Ridge (~0.30), indicating the test period's session-duration distribution shifts, further confirming the fragility of any learned signal.
+
+---
+
+## Repository Structure
+
+```
+.
+├── data/
+│   ├── raw/
+│   │   ├── alt_fuel_stations (Apr 15 2026).csv   # AFDC station export
+│   │   └── ev_charging_patterns.csv              # Kaggle session dataset
+│   └── processed/                                # Generated by notebooks
+│       ├── sessions_clean.csv
+│       ├── task_a_sessions.csv
+│       ├── task_b_occupancy.csv
+│       ├── stations_clean.csv
+│       ├── results_task_a.csv
+│       ├── results_task_b.csv
+│       ├── cv_results_task_a.csv
+│       ├── cv_results_task_b.csv
+│       └── ablation_results.csv
+├── models/                                       # Saved model files (.pkl)
+├── notebooks/
+│   ├── 01_research_setup.ipynb                   # Problem framing, dataset registry
+│   ├── 02_visualization.ipynb                    # EDA — 22 figures
+│   ├── 03_preprocessing_pipeline.ipynb           # Cleaning, imputation, feature engineering
+│   ├── 04_modeling.ipynb                         # Baselines + ML training, single split
+│   ├── 05_evaluation_recommendation.ipynb        # Evaluation, recommendation simulation
+│   └── 06_robustness.ipynb                       # Cross-validation, tuning, ablation
+├── reports/
+│   └── figures/                                  # All generated figures (01–40)
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## Setup
+
+### Requirements
+
+- Python 3.11+
+- All dependencies are listed in `requirements.txt`
+
+### Installation
+
+```bash
+# Clone the repository
+git clone <repo-url>
+cd PythonProject
+
+# Create a virtual environment
+python -m venv .venv
+source .venv/bin/activate          # macOS / Linux
+# .venv\Scripts\activate           # Windows
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+### Running the Notebooks
+
+Execute notebooks in order. Each notebook reads outputs from the previous one.
+
+```bash
+# Run all notebooks sequentially
+jupyter nbconvert --to notebook --execute --inplace notebooks/01_research_setup.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/02_visualization.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/03_preprocessing_pipeline.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/04_modeling.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/05_evaluation_recommendation.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/06_robustness.ipynb
+```
+
+Or open them interactively:
+
+```bash
+jupyter notebook
+```
+
+### Data Access
+
+The AFDC dataset is included in `data/raw/`. The Kaggle session dataset is also included. Notebook 01 optionally re-downloads the Kaggle dataset via `kagglehub` if credentials are configured.
+
+---
+
+## Figures
+
+All figures are saved to `reports/figures/`. Key paper figures:
+
+| Figure | Description |
+|--------|-------------|
+| `05_station_geo_scatter.png` | EV station geographic distribution — continental US |
+| `19_demand_heatmap_hour_dow.png` | Charging demand heatmap: hour × day of week |
+| `32_combined_results.png` | Task A and B model comparison |
+| `36_paper_summary_figure.png` | 4-panel paper summary figure |
+| `37_task_b_cv_f1.png` | Cross-validated F1 with error bars |
+| `39_task_a_cv_results.png` | Task A CV confirming negative result |
+| `40_task_b_feature_ablation.png` | Feature group ablation study |
+
+---
+
+## Limitations
+
+1. **Synthetic session data.** The Kaggle dataset uses generic station IDs and city-level location only. It cannot be joined to AFDC station records, so real station-level occupancy modelling is not possible with the current data.
+
+2. **No real wait-time labels.** Session duration is used as a proxy for wait time (assumes the arriving user waits for the current session to finish). Real wait-time labels require queue-level data not available in this dataset.
+
+3. **Geographic scope.** The AFDC export includes stations from the US and Canada. The session dataset covers five US cities only. Cross-dataset features are not computed.
+
+4. **Single session per user.** Each user in the session dataset appears exactly once, preventing user-level behavioural modelling or personalised recommendations.
+
+5. **Small dataset.** 1,320 sessions over 55 days limits the power of cross-validation and may inflate variance in ML estimates.
+
+---
+
+## Future Work
+
+- Source real session data from EVSE network APIs (ChargePoint, Open Charge Map) or public utility datasets (e.g. ACN-Data from Caltech) to enable actual station-level occupancy modelling.
+- Integrate real-time availability signals via the OCPP protocol or network APIs.
+- Extend recommendation scoring to incorporate user-level preferences, vehicle range constraints, and route planning.
+- Evaluate on a dense metropolitan area with sufficient station density to measure recommendation value (reduced expected travel + wait cost).
+
+---
+
+## Citation
+
+If you use this work, please cite:
+
+```
+@misc{ev-charging-recommendation-2026,
+  title  = {Data-Driven EV Charging Station Recommendation},
+  year   = {2026},
+  note   = {Research project. Datasets: AFDC/NREL, Kaggle EV Charging Patterns.}
+}
+```

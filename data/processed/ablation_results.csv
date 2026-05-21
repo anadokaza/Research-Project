@@ -1,0 +1,9 @@
+Feature Group Removed,CV F1 (ablated),F1 Drop
+is_occupied (current),0.0205,0.7402
+is_weekend,0.7607,0.0
+month,0.7607,0.0
+global_hour_rate,0.7607,0.0
+Time (cyclic hour + dow),0.7613,-0.0007
+Location dummies,0.762,-0.0013
+Charger type dummies,0.7621,-0.0014
+Station history,0.7633,-0.0026
