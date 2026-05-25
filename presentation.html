@@ -1,0 +1,871 @@
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data-Driven EV Charging Station Recommendation</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1e2d40;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --accent3: #34d399;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: rgba(56,189,248,0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ── SLIDE CONTAINER ── */
+  .deck { width: 100%; height: 100vh; position: relative; }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 60px 80px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(30px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+  .slide.active {
+    opacity: 1;
+    pointer-events: all;
+    transform: translateY(0);
+  }
+
+  /* ── TYPOGRAPHY ── */
+  .slide-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+    font-weight: 600;
+  }
+  h1 { font-size: 3rem; font-weight: 800; line-height: 1.1; }
+  h2 { font-size: 2rem; font-weight: 700; margin-bottom: 32px; }
+  h3 { font-size: 1.1rem; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+  p, li { font-size: 1rem; line-height: 1.7; color: var(--muted); }
+  li { margin-left: 20px; margin-bottom: 6px; }
+  strong { color: var(--text); font-weight: 600; }
+
+  .gradient-text {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* ── LAYOUT HELPERS ── */
+  .cols { display: grid; gap: 32px; flex: 1; }
+  .cols-2 { grid-template-columns: 1fr 1fr; }
+  .cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .cols-1-2 { grid-template-columns: 1fr 1.8fr; }
+  .cols-2-1 { grid-template-columns: 1.8fr 1fr; }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .flex-1 { flex: 1; }
+  .mt { margin-top: 16px; }
+  .mt2 { margin-top: 32px; }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px;
+  }
+  .card-accent { border-color: var(--accent); }
+  .card-green  { border-color: var(--accent3); }
+  .card-purple { border-color: var(--accent2); }
+  .card-red    { border-color: var(--danger); }
+
+  /* ── STAT BLOCKS ── */
+  .stat { text-align: center; }
+  .stat-value { font-size: 2.6rem; font-weight: 800; line-height: 1; }
+  .stat-label { font-size: 0.78rem; color: var(--muted); margin-top: 6px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .stat-blue   .stat-value { color: var(--accent); }
+  .stat-green  .stat-value { color: var(--accent3); }
+  .stat-purple .stat-value { color: var(--accent2); }
+  .stat-red    .stat-value { color: var(--danger); }
+  .stat-yellow .stat-value { color: var(--warn); }
+
+  /* ── TABLE ── */
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th {
+    text-align: left; padding: 10px 14px;
+    background: var(--surface2);
+    color: var(--accent);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+  tr.highlight td { color: var(--text); font-weight: 600; }
+  tr.highlight-green td { color: var(--accent3); font-weight: 700; }
+  tr.highlight-red td { color: var(--danger); }
+  .tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+  .tag-green  { background: rgba(52,211,153,0.15); color: var(--accent3); }
+  .tag-red    { background: rgba(248,113,113,0.15); color: var(--danger); }
+  .tag-blue   { background: rgba(56,189,248,0.15);  color: var(--accent); }
+  .tag-purple { background: rgba(129,140,248,0.15); color: var(--accent2); }
+
+  /* ── BAR CHART ── */
+  .bar-chart { display: flex; flex-direction: column; gap: 10px; }
+  .bar-row { display: flex; align-items: center; gap: 12px; }
+  .bar-label { font-size: 0.8rem; color: var(--muted); width: 170px; flex-shrink: 0; text-align: right; }
+  .bar-track { flex: 1; background: var(--surface2); border-radius: 6px; height: 22px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 10px; font-size: 0.75rem; font-weight: 700; color: #fff; transition: width 1s ease; }
+  .bar-blue   { background: linear-gradient(90deg, #1e40af, var(--accent)); }
+  .bar-green  { background: linear-gradient(90deg, #065f46, var(--accent3)); }
+  .bar-red    { background: linear-gradient(90deg, #7f1d1d, var(--danger)); }
+  .bar-purple { background: linear-gradient(90deg, #3730a3, var(--accent2)); }
+  .bar-gray   { background: var(--surface2); color: var(--muted) !important; }
+
+  /* ── PIPELINE ── */
+  .pipeline { display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
+  .pipe-step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 18px;
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text);
+    min-width: 110px;
+  }
+  .pipe-arrow { color: var(--accent); font-size: 1.4rem; padding: 0 6px; }
+
+  /* ── CALLOUT ── */
+  .callout {
+    border-left: 3px solid var(--accent);
+    padding: 14px 20px;
+    background: rgba(56,189,248,0.05);
+    border-radius: 0 10px 10px 0;
+    font-size: 0.9rem;
+  }
+  .callout-red   { border-color: var(--danger);  background: rgba(248,113,113,0.05); }
+  .callout-green { border-color: var(--accent3); background: rgba(52,211,153,0.05); }
+
+  /* ── FORMULA ── */
+  .formula {
+    background: var(--surface2);
+    border-radius: 12px;
+    padding: 20px 28px;
+    font-family: 'Courier New', monospace;
+    font-size: 1.2rem;
+    text-align: center;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── BADGE ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin: 4px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── PROGRESS BAR ── */
+  .big-bar-track { background: var(--surface2); border-radius: 10px; height: 36px; overflow: hidden; margin: 8px 0; }
+  .big-bar-fill  { height: 100%; border-radius: 10px; display: flex; align-items: center; padding: 0 16px; font-weight: 700; font-size: 0.9rem; color: #fff; }
+
+  /* ── NAVIGATION ── */
+  #nav {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: rgba(17,24,39,0.9);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 10px 24px;
+    backdrop-filter: blur(10px);
+    z-index: 100;
+  }
+  #nav button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 4px 10px;
+    border-radius: 8px;
+    transition: color 0.2s, background 0.2s;
+  }
+  #nav button:hover { color: var(--text); background: var(--surface2); }
+  #slide-counter { font-size: 0.8rem; color: var(--muted); min-width: 52px; text-align: center; }
+  .dot-nav { display: flex; gap: 6px; }
+  .dot-nav span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--surface2);
+    cursor: pointer;
+    transition: background 0.3s;
+  }
+  .dot-nav span.on { background: var(--accent); }
+
+  /* ── SLIDE-SPECIFIC BACKGROUNDS ── */
+  #s0 {
+    background: radial-gradient(ellipse at 20% 50%, rgba(56,189,248,0.08) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(129,140,248,0.08) 0%, transparent 50%),
+                var(--bg);
+    justify-content: center;
+  }
+  #s0 h1 { font-size: 3.4rem; }
+  #s0 .sub { font-size: 1.1rem; color: var(--muted); margin-top: 16px; max-width: 640px; }
+  #s0 .meta { margin-top: 48px; display: flex; gap: 32px; }
+  #s0 .meta-item { font-size: 0.8rem; color: var(--muted); }
+  #s0 .meta-item strong { display: block; font-size: 1rem; color: var(--text); }
+
+  #s_end {
+    background: radial-gradient(ellipse at 50% 50%, rgba(52,211,153,0.07) 0%, transparent 60%), var(--bg);
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+
+  .notebook-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; }
+  .nb-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .nb-num { font-size: 0.7rem; color: var(--accent); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+  .nb-title { font-size: 0.88rem; font-weight: 600; color: var(--text); margin-top: 4px; }
+  .nb-desc { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- ─── SLIDE 0 — TITLE ─── -->
+  <div class="slide" id="s0">
+    <div class="slide-label">Research Project · 2026</div>
+    <h1>Data-Driven EV Charging<br><span class="gradient-text">Station Recommendation</span></h1>
+    <p class="sub">Predicting occupancy and session duration from pre-session features using machine learning — a complete end-to-end research pipeline.</p>
+    <div class="meta">
+      <div class="meta-item"><strong>Ana Dokaza</strong>Author</div>
+      <div class="meta-item"><strong>Ilija Buncheski</strong>Author</div>
+      <div class="meta-item"><strong>Dimitar Peshevski</strong>Asst. Prof., Faculty</div>
+      <div class="meta-item"><strong>6 Notebooks</strong>Full pipeline</div>
+      <div class="meta-item"><strong>40 Figures</strong>EDA → Robustness</div>
+      <div class="meta-item"><strong>2 Datasets</strong>AFDC + Kaggle sessions</div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 1 — PROBLEM ─── -->
+  <div class="slide" id="s1">
+    <div class="slide-label">Motivation</div>
+    <h2>The Problem with EV Charging Today</h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card card-accent">
+          <h3>The friction point</h3>
+          <p>Drivers arrive at EV stations with no reliable way to know if a charger will be free. A session can last <strong>30 minutes to 4 hours</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>What current apps offer</h3>
+          <p>Location, connector type, and network — but <strong>no prediction</strong> of future availability or expected wait time.</p>
+        </div>
+        <div class="card card-green">
+          <h3>Our approach</h3>
+          <p>Frame it as two ML tasks: predict <strong>whether a station will be occupied</strong> in the next hour, and predict <strong>how long</strong> a session will last.</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px;justify-content:center;">
+        <div class="formula" style="font-size:1rem;margin-bottom:8px;">
+          score(S) = P(free) / (1 + duration_hours)
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card" style="display:flex;gap:16px;align-items:center;">
+            <div style="font-size:2rem;">A</div>
+            <div>
+              <div style="font-size:0.8rem;color:var(--accent);font-weight:600;">TASK A — REGRESSION</div>
+              <div style="font-size:0.85rem;color:var(--muted);">Predict session duration (wait-time proxy)</div>
+            </div>
+          </div>
+          <div class="card" style="display:flex;gap:16px;align-items:center;">
+            <div style="font-size:2rem;">B</div>
+            <div>
+              <div style="font-size:0.8rem;color:var(--accent2);font-weight:600;">TASK B — CLASSIFICATION</div>
+              <div style="font-size:0.85rem;color:var(--muted);">Predict next-hour station occupancy</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 2 — DATA ─── -->
+  <div class="slide" id="s2">
+    <div class="slide-label">Data</div>
+    <h2>Two Datasets, One Pipeline</h2>
+    <div class="cols cols-2 flex-1">
+      <div class="card card-accent" style="display:flex;flex-direction:column;gap:16px;">
+        <div>
+          <div style="font-size:0.7rem;color:var(--accent);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Dataset 1 — AFDC / NREL</div>
+          <div style="font-size:1.8rem;font-weight:800;color:var(--accent);">103,813</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Real EV stations — US &amp; Canada</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="badge"><span class="dot" style="background:var(--accent)"></span>Location &amp; coordinates</div>
+          <div class="badge"><span class="dot" style="background:var(--accent)"></span>Charger levels (L1 / L2 / DCFC)</div>
+          <div class="badge"><span class="dot" style="background:var(--accent)"></span>Network operator</div>
+          <div class="badge"><span class="dot" style="background:var(--accent)"></span>Access type (public / private)</div>
+          <div class="badge"><span class="dot" style="background:var(--accent)"></span>Open date</div>
+        </div>
+        <p style="font-size:0.78rem;">Used for EDA and infrastructure analysis. Station IDs cannot be joined to session data.</p>
+      </div>
+      <div class="card card-purple" style="display:flex;flex-direction:column;gap:16px;">
+        <div>
+          <div style="font-size:0.7rem;color:var(--accent2);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Dataset 2 — Kaggle Sessions (Synthetic)</div>
+          <div style="font-size:1.8rem;font-weight:800;color:var(--accent2);">1,320</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Sessions · 462 stations · 55 days · 5 cities</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Start / end time &amp; duration</div>
+          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Energy consumed &amp; cost</div>
+          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>State of charge (start &amp; end)</div>
+          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Charger type · User type</div>
+          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Temperature · Battery capacity</div>
+        </div>
+        <p style="font-size:0.78rem;">Jan 1 – Feb 24, 2024. Train cutoff: <strong>Feb 11</strong> (last 14 days held out).</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 3 — DATA QUALITY ─── -->
+  <div class="slide" id="s3">
+    <div class="slide-label">Data Quality</div>
+    <h2>Audit Findings &amp; Fixes</h2>
+    <div class="cols cols-3 flex-1">
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="stat stat-yellow">
+          <div class="stat-value">5%</div>
+          <div class="stat-label">Missing data (66 rows)</div>
+        </div>
+        <p>Three columns co-missing: <strong>energy, rate, distance</strong> — consistent with a hardware dropout pattern.</p>
+        <div class="callout">
+          <strong>Fix:</strong> Group-median imputation (energy → per charger type, distance → per user type, rate → derived from energy ÷ duration). Added <strong>session_incomplete</strong> flag.
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="stat stat-red">
+          <div class="stat-value">268</div>
+          <div class="stat-label">SoC anomalies (20.3%)</div>
+        </div>
+        <p>End SoC lower than start SoC — likely a sensor calibration artefact in the synthetic generator.</p>
+        <div class="callout callout-red">
+          <strong>Fix:</strong> Rows retained. Added binary <strong>soc_anomaly</strong> feature to expose the pattern to the model.
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="stat stat-green">
+          <div class="stat-value">0</div>
+          <div class="stat-label">Duplicate rows</div>
+        </div>
+        <p>No exact row duplicates or station + time near-duplicates found.</p>
+        <div class="callout callout-green">
+          <strong>Duration column discarded.</strong> 99% of rows have a mismatch (mean 2.6 min, max 328 min) vs. timestamps. Timestamps are ground truth.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 4 — PIPELINE ─── -->
+  <div class="slide" id="s4">
+    <div class="slide-label">Pipeline</div>
+    <h2>6-Notebook End-to-End Pipeline</h2>
+    <div class="notebook-grid flex-1" style="align-content:start;margin-bottom:24px;">
+      <div class="nb-card" style="border-color:var(--accent)">
+        <div class="nb-num">Notebook 01</div>
+        <div class="nb-title">Research Setup</div>
+        <div class="nb-desc">Problem framing, dataset registry, research questions RQ1 &amp; RQ2</div>
+      </div>
+      <div class="nb-card" style="border-color:var(--accent2)">
+        <div class="nb-num">Notebook 02</div>
+        <div class="nb-title">Visualisation (EDA)</div>
+        <div class="nb-desc">22 figures: station geography, demand patterns, session distributions</div>
+      </div>
+      <div class="nb-card" style="border-color:var(--accent3)">
+        <div class="nb-num">Notebook 03</div>
+        <div class="nb-title">Preprocessing</div>
+        <div class="nb-desc">Cleaning, imputation, feature engineering, occupancy grid construction</div>
+      </div>
+      <div class="nb-card" style="border-color:var(--warn)">
+        <div class="nb-num">Notebook 04</div>
+        <div class="nb-title">Modelling</div>
+        <div class="nb-desc">Baselines + Ridge / RF / GB for Task A &amp; B. Leakage-free train/test split</div>
+      </div>
+      <div class="nb-card" style="border-color:var(--danger)">
+        <div class="nb-num">Notebook 05</div>
+        <div class="nb-title">Evaluation</div>
+        <div class="nb-desc">PR curves, threshold analysis, recommendation simulation (200 queries)</div>
+      </div>
+      <div class="nb-card" style="border-color:#e879f9">
+        <div class="nb-num">Notebook 06</div>
+        <div class="nb-title">Robustness</div>
+        <div class="nb-desc">5-fold TimeSeriesSplit CV, GridSearchCV tuning, feature ablation</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:0;flex-wrap:nowrap;overflow:hidden;">
+      <div class="pipe-step" style="border-color:var(--accent)">Raw Data</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--accent2)">EDA</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--accent3)">Features</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--warn)">Models</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--danger)">Evaluation</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:#e879f9">Robustness</div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step" style="border-color:var(--accent3);color:var(--accent3)">Paper &amp; Results</div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 5 — FEATURE ENGINEERING ─── -->
+  <div class="slide" id="s5">
+    <div class="slide-label">Methodology</div>
+    <h2>Feature Engineering Highlights</h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card card-accent">
+          <h3>Cyclic time encoding</h3>
+          <p>Hour-of-day and day-of-week encoded as sin/cos pairs so that <strong>hour 23 ≈ hour 0</strong>. Preserves periodicity for linear models.</p>
+          <div style="font-family:monospace;font-size:0.8rem;color:var(--accent);margin-top:8px;">
+            hour_sin = sin(2π · hour / 24)
+          </div>
+        </div>
+        <div class="card">
+          <h3>Occupancy grid construction</h3>
+          <p>Each session is <strong>expanded into hourly slots</strong> it spans. A cartesian product of 462 stations × 1,320 hour-slots creates a 609,840-row grid. Label = <em>is the next slot occupied?</em></p>
+        </div>
+        <div class="card card-purple">
+          <h3>Leakage prevention</h3>
+          <p>Station aggregate features (avg duration, session count) are <strong>computed on training fold only</strong> in Notebook 04, then joined to both train and test rows.</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <h3>Task A — 28 features</h3>
+          <p style="margin-bottom:10px;">Cyclic time, battery capacity, SoC deficit, distance (log1p), temperature, session_incomplete flag, station history, charger/user/location dummies.</p>
+          <p style="font-size:0.78rem;"><span class="tag tag-red">EXCLUDED</span> energy, cost, SoC end — all post-session / leaky</p>
+        </div>
+        <div class="card">
+          <h3>Task B — 18 features</h3>
+          <p style="margin-bottom:10px;">Cyclic time, weekend, month, global hour rate, station history, <strong>current occupancy state</strong>, charger type, location dummies.</p>
+          <p style="font-size:0.78rem;"><span class="tag tag-blue">KEY SIGNAL</span> is_occupied (current) — dominates model</p>
+        </div>
+        <div class="card card-green">
+          <h3>Class imbalance (Task B)</h3>
+          <p>Raw positive rate: <strong>0.577%</strong>. Solved with 5:1 negative downsampling → 21,090 rows at 16.7% positive rate + <strong>class_weight='balanced'</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 6 — TASK B RESULTS ─── -->
+  <div class="slide" id="s6">
+    <div class="slide-label">Results — Task B</div>
+    <h2>Occupancy Prediction: <span class="gradient-text">Strong Positive Result</span></h2>
+    <div class="cols cols-1-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;justify-content:center;">
+        <div class="card card-green">
+          <div class="stat stat-green">
+            <div class="stat-value">0.756</div>
+            <div class="stat-label">Gradient Boosting F1 (test set)</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stat stat-blue">
+            <div class="stat-value">0.847</div>
+            <div class="stat-label">AUC-ROC (test set)</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stat stat-purple">
+            <div class="stat-value">+0.498</div>
+            <div class="stat-label">F1 gain over peak-hour baseline</div>
+          </div>
+        </div>
+        <div class="callout callout-green" style="font-size:0.82rem;">
+          Results are <strong>stable</strong> across all 5 CV folds (SD ≤ 0.007). Model rankings are consistent between CV and test set.
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <table>
+          <thead><tr><th>Model</th><th>F1</th><th>Precision</th><th>Recall</th><th>AUC</th></tr></thead>
+          <tbody>
+            <tr><td>Majority Class</td><td>0.000</td><td>0.000</td><td>0.000</td><td>—</td></tr>
+            <tr><td>Peak-Hour Heuristic</td><td>0.258</td><td>0.169</td><td>0.542</td><td>—</td></tr>
+            <tr><td>Logistic Regression</td><td>0.744</td><td>0.915</td><td>0.626</td><td>0.864</td></tr>
+            <tr><td>Random Forest</td><td>0.751</td><td>0.958</td><td>0.618</td><td>0.848</td></tr>
+            <tr class="highlight-green"><td>Gradient Boosting ★</td><td>0.756</td><td>0.971</td><td>0.618</td><td>0.847</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:8px;">
+          <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;">CV F1 (5-fold TimeSeriesSplit)</div>
+          <div class="bar-chart">
+            <div class="bar-row">
+              <div class="bar-label">Peak-Hour</div>
+              <div class="bar-track"><div class="bar-fill bar-gray" style="width:33.8%">0.255</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Logistic Regression</div>
+              <div class="bar-track"><div class="bar-fill bar-blue" style="width:98.3%">0.748</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Random Forest</div>
+              <div class="bar-track"><div class="bar-fill bar-purple" style="width:99.3%">0.757</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Gradient Boosting</div>
+              <div class="bar-track"><div class="bar-fill bar-green" style="width:100%">0.761</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 7 — TASK A RESULTS ─── -->
+  <div class="slide" id="s7">
+    <div class="slide-label">Results — Task A</div>
+    <h2>Session Duration: <span style="color:var(--danger)">A Deliberate Negative Result</span></h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card card-red">
+          <h3 style="color:var(--danger);">All ML models underperform the mean baseline</h3>
+          <p>On the held-out test set, Ridge / RF / GB all achieve <strong>R² &lt; −0.45</strong>, worse than simply predicting the global mean for every session.</p>
+        </div>
+        <div class="callout callout-red">
+          <strong>Why?</strong> Session duration is drawn from a broad uniform distribution (30–239 min). All feature-target Pearson correlations are below |r| = 0.15. No pre-session feature carries predictive power at the population level.
+        </div>
+        <div class="card card-green">
+          <h3>Why this is a valuable finding</h3>
+          <p>It specifies exactly what data is needed next:</p>
+          <ul style="margin-top:8px;">
+            <li>User-level session history (individual habits)</li>
+            <li>Real-time queue depth signals</li>
+            <li>Real operational data (not synthetic)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <table>
+          <thead><tr><th>Model</th><th>MAE (min)</th><th>RMSE</th><th>R²</th></tr></thead>
+          <tbody>
+            <tr class="highlight-green"><td>Baseline: Mean ★</td><td>52.81</td><td>60.82</td><td>−0.007</td></tr>
+            <tr class="highlight-green"><td>Baseline: Median</td><td>52.73</td><td>60.76</td><td>−0.005</td></tr>
+            <tr class="highlight-green"><td>Charger-type Mean</td><td>52.80</td><td>60.85</td><td>−0.008</td></tr>
+            <tr class="highlight-red"><td>Ridge Regression</td><td>60.75</td><td>73.49</td><td>−0.470</td></tr>
+            <tr class="highlight-red"><td>Random Forest</td><td>60.20</td><td>73.22</td><td>−0.460</td></tr>
+            <tr class="highlight-red"><td>Gradient Boosting</td><td>59.82</td><td>73.04</td><td>−0.452</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:8px;">
+          <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;">MAE comparison — lower is better (min)</div>
+          <div class="bar-chart">
+            <div class="bar-row">
+              <div class="bar-label">Baseline Mean</div>
+              <div class="bar-track"><div class="bar-fill bar-green" style="width:69.3%">52.8</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Ridge Regression</div>
+              <div class="bar-track"><div class="bar-fill bar-red" style="width:79.8%">60.8</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Random Forest</div>
+              <div class="bar-track"><div class="bar-fill bar-red" style="width:79.0%">60.2</div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label">Gradient Boosting</div>
+              <div class="bar-track"><div class="bar-fill bar-red" style="width:78.5%">59.8</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 8 — ABLATION ─── -->
+  <div class="slide" id="s8">
+    <div class="slide-label">Feature Ablation — Task B</div>
+    <h2>One Feature Rules Them All</h2>
+    <div class="cols cols-1-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;justify-content:center;">
+        <div class="card card-red">
+          <div class="stat stat-red">
+            <div class="stat-value">−0.740</div>
+            <div class="stat-label">F1 drop when is_occupied removed</div>
+          </div>
+          <p style="margin-top:12px;font-size:0.85rem;">Removing current occupancy alone drops CV F1 from <strong>0.761 → 0.021</strong>. The model essentially collapses.</p>
+        </div>
+        <div class="callout">
+          <strong>Interpretation:</strong> A session in progress at time T typically continues into T+1 (mean duration 134 min &gt;&gt; 60 min slot). The classifier learns "busy now → busy next hour."
+        </div>
+        <div class="callout callout-green">
+          <strong>Operational implication:</strong> Real-time occupancy sensors at stations are a <em>prerequisite</em> for any practical recommendation system. OCPP-compliant EVSE already emit this signal.
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px;">F1 when feature group is removed (lower = more important)</div>
+        <div class="bar-chart">
+          <div class="bar-row">
+            <div class="bar-label">is_occupied</div>
+            <div class="bar-track"><div class="bar-fill bar-red" style="width:2.7%">0.021</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Station history</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:100%">0.763</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Charger type</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.762</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Location</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.762</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Time (cyclic)</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.8%">0.761</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Global hour rate</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Month</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Is weekend</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+          </div>
+        </div>
+        <p style="font-size:0.78rem;color:var(--muted);margin-top:8px;">All other feature groups contribute &lt;0.001 F1. The uniform synthetic arrival distribution eliminates temporal demand peaks.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 9 — RECOMMENDATION ─── -->
+  <div class="slide" id="s9">
+    <div class="slide-label">Recommendation System</div>
+    <h2>Putting It All Together</h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="formula" style="font-size:1.1rem;">
+          score(S) = <span style="color:var(--accent3)">P(free)</span> / (1 + <span style="color:var(--accent2)">d̂ / 60</span>)
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="badge" style="background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.3);">
+            <span class="dot" style="background:var(--accent3)"></span>
+            <span>P(free) = 1 − P(occupied) from Task B</span>
+          </div>
+          <div class="badge" style="background:rgba(129,140,248,0.1);border:1px solid rgba(129,140,248,0.3);">
+            <span class="dot" style="background:var(--accent2)"></span>
+            <span>d̂ = predicted duration from Task A</span>
+          </div>
+        </div>
+        <div class="card card-green">
+          <div class="stat stat-green">
+            <div class="stat-value">~78%</div>
+            <div class="stat-label">Hit rate — top station was actually free</div>
+          </div>
+          <p style="margin-top:10px;font-size:0.82rem;">200 simulated queries drawn uniformly from the test period. Primary driver is Task B accuracy.</p>
+        </div>
+        <div class="callout callout-red" style="font-size:0.82rem;">
+          Substituting Task A's prediction with the global mean has <strong>negligible impact</strong> on hit rate — consistent with the Task A negative result.
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card">
+          <h3>How a query works</h3>
+          <ol style="margin-left:20px;margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+            <li style="color:var(--muted);">Driver queries at time <em>T</em> with a set of nearby stations</li>
+            <li style="color:var(--muted);">Task B classifier scores P(occupied next hour) for each</li>
+            <li style="color:var(--muted);">Task A regressor estimates expected session duration</li>
+            <li style="color:var(--muted);">Combined score ranks candidates</li>
+            <li style="color:var(--muted);">Top-ranked station is recommended</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>3 infrastructure requirements</h3>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span style="color:var(--accent);font-size:1.2rem;">①</span>
+              <div><strong style="font-size:0.85rem;">Real-time occupancy sensors</strong><br><span style="font-size:0.78rem;color:var(--muted);">OCPP EVSE already emit this — aggregation via network API is the missing link</span></div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span style="color:var(--accent);font-size:1.2rem;">②</span>
+              <div><strong style="font-size:0.85rem;">User-level session history</strong><br><span style="font-size:0.78rem;color:var(--muted);">Median personal duration far outperforms population-level models</span></div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span style="color:var(--accent);font-size:1.2rem;">③</span>
+              <div><strong style="font-size:0.85rem;">Queue depth data</strong><br><span style="font-size:0.78rem;color:var(--muted);">Number of vehicles queuing is a direct wait-time signal</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 10 — KEY TAKEAWAYS ─── -->
+  <div class="slide" id="s10">
+    <div class="slide-label">Summary</div>
+    <h2>Key Takeaways</h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card card-green">
+          <div style="font-size:0.7rem;color:var(--accent3);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">What works</div>
+          <p><strong>Occupancy prediction (Task B)</strong> is viable with ML. Gradient Boosting achieves F1 = 0.756, AUC = 0.847 — +0.498 over the best heuristic. Stable across 5 CV folds.</p>
+        </div>
+        <div class="card card-red">
+          <div style="font-size:0.7rem;color:var(--danger);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">What doesn't (and why that matters)</div>
+          <p><strong>Session duration (Task A)</strong> cannot be predicted from pre-session features alone. R² &lt; −0.45 on test. A rigorous negative result is more valuable than a spurious positive.</p>
+        </div>
+        <div class="card">
+          <div style="font-size:0.7rem;color:var(--warn);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">The critical insight</div>
+          <p>Current occupancy state drives <strong>97% of Task B performance</strong>. Without real-time sensors, the classifier is essentially blind.</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <div style="font-size:0.7rem;color:var(--accent);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px;">Deliverables</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">Notebooks (end-to-end pipeline)</span><span class="tag tag-green">6</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">Figures generated</span><span class="tag tag-green">40</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">Trained model artifacts</span><span class="tag tag-blue">10 .pkl</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">Research paper (IEEE format)</span><span class="tag tag-blue">paper.tex</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">CV folds validated</span><span class="tag tag-green">5-fold TSS</span>
+            </div>
+          </div>
+        </div>
+        <div class="card card-purple">
+          <div style="font-size:0.7rem;color:var(--accent2);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Future work</div>
+          <ul style="font-size:0.82rem;">
+            <li>Real session data from ACN-Data / ChargePoint API</li>
+            <li>User-level duration personalisation</li>
+            <li>Route-aware multi-stop recommendation</li>
+            <li>OCPP real-time occupancy integration</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 11 — END ─── -->
+  <div class="slide" id="s_end">
+    <div class="slide-label">Thank you</div>
+    <h1 style="font-size:2.8rem;">Data-Driven EV Charging<br><span class="gradient-text">Station Recommendation</span></h1>
+    <p style="margin-top:20px;font-size:1rem;max-width:520px;">A complete ML research pipeline from raw data to IEEE conference paper. Task B delivers reliable occupancy prediction. Task A surfaces a rigorous negative result that defines the path forward.</p>
+    <div style="margin-top:48px;display:flex;gap:20px;flex-wrap:wrap;justify-content:center;">
+      <div class="card" style="min-width:160px;text-align:center;">
+        <div style="font-size:2rem;font-weight:800;color:var(--accent3);">0.756</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task B F1</div>
+      </div>
+      <div class="card" style="min-width:160px;text-align:center;">
+        <div style="font-size:2rem;font-weight:800;color:var(--accent);">0.847</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task B AUC</div>
+      </div>
+      <div class="card" style="min-width:160px;text-align:center;">
+        <div style="font-size:2rem;font-weight:800;color:var(--danger);">&lt; −0.45</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task A R² (negative result)</div>
+      </div>
+      <div class="card" style="min-width:160px;text-align:center;">
+        <div style="font-size:2rem;font-weight:800;color:var(--accent2);">~78%</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Recommendation hit rate</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /deck -->
+
+<!-- ─── NAV ─── -->
+<div id="nav">
+  <button onclick="go(-1)" title="Previous">←</button>
+  <div class="dot-nav" id="dots"></div>
+  <span id="slide-counter">1 / 12</span>
+  <button onclick="go(1)" title="Next">→</button>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const dotsEl = document.getElementById('dots');
+  const counter = document.getElementById('slide-counter');
+  let cur = 0;
+
+  // Build dots
+  slides.forEach((_, i) => {
+    const d = document.createElement('span');
+    d.onclick = () => show(i);
+    dotsEl.appendChild(d);
+  });
+
+  function show(n) {
+    slides[cur].classList.remove('active');
+    dotsEl.children[cur].classList.remove('on');
+    cur = (n + slides.length) % slides.length;
+    slides[cur].classList.add('active');
+    dotsEl.children[cur].classList.add('on');
+    counter.textContent = `${cur + 1} / ${slides.length}`;
+  }
+
+  function go(d) { show(cur + d); }
+
+  // Keyboard navigation
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') go(1);
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')  go(-1);
+  });
+
+  show(0);
+</script>
+</body>
+</html>
