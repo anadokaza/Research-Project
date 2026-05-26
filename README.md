@@ -138,8 +138,8 @@ All ML models perform *worse* than the trivial mean predictor on the held-out te
 
 ```bash
 # Clone the repository
-git clone <repo-url>
-cd PythonProject
+git clone https://github.com/anadokaza/Research-Project.git
+cd Research-Project
 
 # Create a virtual environment
 python -m venv .venv
