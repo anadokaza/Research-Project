@@ -1,10 +1,8 @@
-
-\documentclass[conference]{IEEEtran}
+\documentclass[conference, onecolumn]{IEEEtran}
 \IEEEoverridecommandlockouts
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
@@ -13,667 +11,667 @@
 \usepackage{hyperref}
 \usepackage{multirow}
 \usepackage{array}
+\usepackage{balance}
+
+\graphicspath{{reports/figures/}}
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
 \begin{document}
 
-\title{Data-Driven EV Charging Station Recommendation:\\
-Predicting Occupancy and Session Duration from Pre-Session Features}
+\title{Data-Driven Electric Vehicle Charging Station Recommendation:\\
+Occupancy Prediction, Session-Duration Estimation, and the Value of Real-Time Availability Signals}
 
 \author{
   \IEEEauthorblockN{Ana Dokaza}
   \IEEEauthorblockA{
-    \textit{Department of Computer Science} \\
-    \textit{Research Project, 2026} \\
-    ana.dokaza@gmail.com
+    \textit{Student} \\
+    \textit{Faculty of Computer Science and Engineering (FCSE)}
   }
   \and
   \IEEEauthorblockN{Ilija Bucheski}
   \IEEEauthorblockA{
-    \textit{Department of Computer Science} \\
-    \textit{Research Project, 2026} \\
+    \textit{Student} \\
+    \textit{Faculty of Computer Science and Engineering (FCSE)}
   }
   \and
-  \IEEEauthorblockN{Dimitar Peshevski}
+  \IEEEauthorblockN{Dimitar Peshevski M.Sc.}
   \IEEEauthorblockA{
-    \textit{Assistant Professor} \\
-    \textit{Faculty of Computer Science and Engineering (FINKI)} \\
+    \textit{Assistant} \\
+    \textit{Faculty of Computer Science and Engineering (FCSE)}
   }
 }
 
 \maketitle
 
 \begin{abstract}
-Electric vehicle (EV) adoption is accelerating globally, yet charging infrastructure
-remains a persistent source of friction: drivers frequently arrive at occupied stations
-with no reliable means of anticipating wait times. This paper presents a data-driven
-recommendation system that frames the problem as two complementary machine learning
-tasks: (A) regression to predict session duration as a wait-time proxy, and (B)
-binary classification to predict whether a station will be occupied during the next
-hour. Using real station metadata from the Alternative Fuels Station Locator
-(AFDC/NREL) and a publicly available synthetic session dataset (1,320 sessions across
-five US cities), we evaluate three ML model families against domain-informed baselines
-under 5-fold time-series cross-validation. For Task B, Gradient Boosting achieves
-F1\,=\,0.756 and AUC-ROC\,=\,0.847 on the held-out test set, representing a gain of
-+0.498 F1 over a peak-hour heuristic. For Task A, all ML models fail to outperform
-the global mean predictor (R$^2 < -0.45$), confirming that pre-session features alone
-are insufficient to predict session duration in this dataset. A feature ablation study
-reveals that current occupancy state is the dominant predictive signal for Task B,
-accounting for nearly all model performance. We integrate both models into a combined
-recommendation score and discuss the implications of the negative Task A result for
-the future design of real-time EV recommendation systems.
+Public electric vehicle (EV) charging is increasingly a prediction problem rather than only a station-location problem. Drivers need to know not simply where chargers are, but whether a charger is likely to be available when they arrive and whether choosing a nearby charger will reduce total travel and waiting time. This paper presents an end-to-end data-driven framework for EV charging station recommendation using two complementary supervised learning tasks: session-duration regression, used as a wait-time proxy, and next-hour occupancy classification, used as a short-horizon availability signal. We combine real station metadata from the U.S. Department of Energy Alternative Fuels Data Center (AFDC/NREL) with a public EV charging session dataset containing 1,320 sessions across 462 synthetic station identifiers in five U.S. cities. We evaluate linear models, random forests, and gradient boosting against operational baselines under a chronological train-test split and 5-fold time-series cross-validation. The best occupancy model, Gradient Boosting, achieves F1 = 0.756 and AUC-ROC = 0.847 on the held-out period, a gain of 0.498 F1 over a peak-hour heuristic. In contrast, session-duration models fail to beat the global mean baseline on the held-out test set, with all machine-learning regressors producing negative \(R^2\). A leave-one-feature-group-out ablation shows that current occupancy state accounts for almost all classification performance: removing \texttt{is\_occupied} reduces cross-validated F1 from 0.761 to 0.021. The result is therefore not merely that ensemble models perform well; it is that station recommendation requires real-time availability signals, and that pre-session features alone are insufficient for reliable wait-time estimation in this dataset.
 \end{abstract}
 
 \begin{IEEEkeywords}
-electric vehicles, EV charging, occupancy prediction, machine learning, recommendation
-system, gradient boosting, time-series cross-validation
+electric vehicles, EV charging, charging station recommendation, occupancy prediction, machine learning, gradient boosting, time-series cross-validation, real-time availability
 \end{IEEEkeywords}
 
-% ─────────────────────────────────────────────────────────────
 \section{Introduction}
-\label{sec:intro}
+\label{sec:introduction}
 
-The global fleet of electric vehicles has grown rapidly, with worldwide sales
-exceeding 17 million units in 2024~\cite{iea2025}. Charging infrastructure,
-however, has not kept pace: surveys consistently identify range anxiety and
-charging availability uncertainty as the two primary barriers to wider EV
-adoption~\cite{higueras2019,pevec2020}. Unlike petrol stations, which are
-typically un-occupied, public EV chargers can be occupied for 30 minutes to
-several hours, and real-time availability data is rarely surfaced to drivers
-before they depart.
+Electric vehicle adoption has moved from early-market growth into a large-scale transportation transition. The International Energy Agency reported that global electric car sales exceeded 17 million in 2024 and that more than one in five new cars sold worldwide was electric~\cite{iea2025}. This growth increases the pressure on public charging networks. A public charger is not equivalent to a fuel pump: charging sessions commonly last tens of minutes or several hours, vehicles may remain plugged in after charging completes, and the user experience is shaped by availability uncertainty as much as by physical station density.
 
-Existing navigation systems (Google Maps, PlugShare, ChargePoint app) surface
-station locations and connector types but provide limited predictive information
-about future availability. A driver arriving at a Level~2 charger during the
-evening peak may face a queue of unknown duration. For fleet operators and
-commuters with time constraints, this uncertainty translates directly into
-schedule risk.
+Most current routing and station-discovery tools expose station locations, connector types, payment networks, and sometimes current charger status. These features are necessary, but they do not fully answer the operational question faced by a driver: \textit{which charger should I choose now?} A nearest-station strategy can fail when the closest station is occupied or when the travel-time savings are offset by a long expected wait. Conversely, a station that is slightly farther away may be preferable if it is likely to be free or if sessions at that station tend to be short. The recommendation problem is therefore a joint prediction and ranking problem.
 
-We address this gap by framing the recommendation problem as two supervised
-learning tasks:
+This paper studies that problem through a reproducible machine-learning pipeline. We focus on two predictive tasks that support station recommendation:
 
 \begin{itemize}
-  \item \textbf{Task A (Regression):} Predict $\hat{d}$, the expected session
-    duration in minutes, from features observable before the session begins.
-    This serves as a wait-time proxy under the assumption that an arriving
-    driver waits for the ongoing session to complete.
-  \item \textbf{Task B (Classification):} Predict $P(\text{occupied in next
-    hour})$ for each station at time $T$, using the current occupancy state
-    and contextual features.
+  \item \textbf{Task A: session-duration regression.} Given features observable before a session starts, predict the session duration in minutes. In a recommendation setting, this prediction is treated as a proxy for potential wait time when a charger is occupied.
+  \item \textbf{Task B: next-hour occupancy classification.} Given station-time features, predict whether a station will be occupied in the next hour. This is a short-horizon availability task suited to routing decisions made shortly before arrival.
 \end{itemize}
 
-The two predictions are combined into a recommendation score:
+The two outputs are combined into a recommendation score. In its availability-first form, the score for station \(S\) at query time \(T\) is
+
 \begin{equation}
-  \text{score}(S) = \frac{1 - P(\text{occ}_{T+1})}{1 + \hat{d}/60}
-  \label{eq:score}
+  \text{score}(S,T) =
+  \frac{1 - P(\text{occupied}_{T+1}\mid S,T)}
+       {1 + \hat{d}(S,T)/60},
+  \label{eq:availability_score}
 \end{equation}
 
-\noindent where a higher score indicates a station that is likely to be free
-and, conditional on being occupied, has a shorter expected session remaining.
+\noindent where \(P(\text{occupied}_{T+1})\) is the predicted probability that the station is occupied in the next hour and \(\hat{d}\) is the predicted session duration in minutes. Higher scores indicate stations that are likely to be free and, if not free, associated with shorter expected sessions. A range-aware extension later treats recommendation as a total-time cost minimization problem:
 
-Our primary contributions are:
+\begin{equation}
+  \text{cost}(S,T) =
+  \text{travel\_time}(S,T) +
+  P(\text{occupied}_{T+1}\mid S,T)\frac{\hat{d}(S,T)}{60}.
+  \label{eq:cost_score}
+\end{equation}
+
+\noindent This formulation explicitly connects model outputs to driver utility. It also allows us to ask whether better predictive models actually change the recommended station.
+
+The main finding is intentionally asymmetric. Next-hour occupancy prediction performs strongly in both the held-out test period and time-series cross-validation. However, feature ablation reveals that this performance is driven almost entirely by current occupancy state. The classifier is exploiting a real and operationally useful temporal fact: because sessions are longer than the one-hour prediction horizon, a station occupied now is often still occupied in the next hour. Session-duration regression, by contrast, fails to generalize. Linear and tree-based regressors produce worse test error than a global mean baseline, despite modest cross-validation performance inside the training window. This negative result is important: it warns against deploying wait-time models trained only on pre-session context when real queue state, user history, or live charger telemetry are unavailable.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.95\textwidth]{36_paper_summary_figure.png}
+  \caption{Project summary: the study combines infrastructure metadata, session-level charging behavior, supervised prediction tasks, and a station-ranking layer.}
+  \label{fig:summary}
+\end{figure*}
+
+This paper makes four contributions:
+
 \begin{enumerate}
-  \item A complete end-to-end ML pipeline for EV station recommendation, from
-    raw data through cross-validated evaluation, built on open datasets.
-  \item A rigorous negative result for Task~A: we demonstrate and validate that
-    pre-session features are insufficient to predict session duration in the
-    current dataset, motivating future data collection requirements.
-  \item A feature ablation study showing that current occupancy state dominates
-    Task~B predictive performance, providing actionable guidance for real-time
-    sensor deployment.
-  \item A public codebase with six executable notebooks covering data
-    preprocessing, modelling, evaluation, and robustness analysis.
+  \item It develops a complete, reproducible data pipeline for EV charging station recommendation using open data, including cleaning, feature engineering, time-based splitting, model training, evaluation, robustness checks, and recommendation simulation.
+  \item It benchmarks both positive and negative predictive tasks. Occupancy classification improves strongly over operational heuristics, while session-duration regression fails to outperform simple baselines on the held-out period.
+  \item It quantifies the value of real-time occupancy through feature ablation. Removing current occupancy state reduces cross-validated F1 from 0.761 to 0.021, demonstrating that real-time availability signals are not optional metadata but core model inputs.
+  \item It translates predictions into recommendation scores, including a range-aware total-cost formulation that combines reachability, travel time, expected wait time, and predicted availability.
 \end{enumerate}
 
-% ─────────────────────────────────────────────────────────────
-\section{Related Work}
-\label{sec:related}
+The rest of the paper follows the requested conference-paper structure. Section~\ref{sec:data} describes the datasets and data quality issues. Section~\ref{sec:related} reviews related papers on EV charging data, occupancy forecasting, session behavior, and recommendation. Section~\ref{sec:methodology} presents preprocessing, model design, validation, ablation, and scoring. Section~\ref{sec:results} reports results. Section~\ref{sec:discussion} discusses implications, limitations, and conclusions.
 
-\subsection{EV Charging Occupancy Prediction}
-
-Several studies have applied ML to predict EV station occupancy. Majidpour
-et~al.~\cite{majidpour2016} used regression models on ACN-Data from the Caltech
-EV charging network to predict session energy demand, achieving moderate accuracy
-with time-of-day and vehicle type features. Amara-Ouali et~al.~\cite{amara2022}
-provide a comprehensive survey of load forecasting methods for EV charging
-stations, noting that tree-based ensemble models consistently outperform
-linear baselines when temporal features are included. Yi et~al.~\cite{yi2020}
-predicted occupancy in urban charging networks using LSTM networks and GPS
-trajectory data, reporting AUC values of 0.83--0.91 on real deployment data.
-
-\subsection{Session Duration Prediction}
-
-Session duration prediction has received less attention than demand forecasting.
-Lee et~al.~\cite{lee2020} found that plug-in duration at workplace chargers
-is highly user-specific and poorly predicted from vehicle or time features alone,
-with R$^2 < 0.15$ for population-level models. This finding is consistent with
-our negative result (Section~\ref{sec:results-a}). Alonso et~al.~\cite{alonso2014}
-combined user historical data with session context features and achieved R$^2
-\approx 0.4$ for individual users, but their approach requires a prior session
-history that is unavailable at the point of recommendation.
-
-\subsection{EV Station Recommendation}
-
-Recommendation frameworks for EV charging have been proposed with varying
-input signals. Zhang et~al.~\cite{zhang2019} formulate the routing and
-charging decision as a Markov decision process (MDP), optimising travel and
-wait costs simultaneously. More recently, transformer-based approaches have
-been applied to multi-step trajectory prediction for EV route planning~\cite{zhao2022}.
-Our work is complementary: we focus on the station-level prediction components
-(occupancy, duration) that feed any downstream recommendation or routing optimiser.
-
-% ─────────────────────────────────────────────────────────────
 \section{Data}
 \label{sec:data}
 
-\subsection{AFDC Station Metadata}
+\subsection{Data Sources}
+\label{subsec:data_sources}
 
-The Alternative Fuels Station Locator maintained by the National Renewable
-Energy Laboratory (NREL) provides real metadata for 103,813 EV charging
-stations across the United States and Canada (export dated April 15,
-2026)~\cite{afdc}. We filter to EV stations only, retaining 16 features
-including geographic coordinates (latitude, longitude), station status,
-access type (public vs.\ private), charger level counts (Level~1, Level~2,
-DC Fast), and EV network operator. This dataset is used for EDA and for
-contextualising the scope of US charging infrastructure.
+The study uses two data sources with different roles. The first is real charging-infrastructure metadata from the Alternative Fuels Data Center (AFDC), maintained by the National Renewable Energy Laboratory for the U.S. Department of Energy~\cite{afdc_api}. The raw AFDC export contains 118,033 alternative-fuel station records and 75 columns. After filtering to EV charging stations and retaining fields relevant to station recommendation, the processed station table contains 103,813 EV station records with 16 columns. These include station name, location, state, latitude, longitude, public/private access, charger counts by level, network operator, connector types, workplace-charging indicator, and open date.
 
-\subsection{EV Charging Session Dataset}
+The second source is a public EV charging session dataset distributed through Kaggle~\cite{kaggle_ev}. It contains 1,320 session records across 462 station identifiers and five U.S. cities: Chicago, Houston, Los Angeles, New York, and San Francisco. The time span runs from 2024-01-01 00:00 to 2024-02-24 23:00, giving 55 days of hourly session-start coverage. The raw session table has 20 fields, including vehicle model, battery capacity, station identifier, station location, start and end timestamps, energy consumed, charging duration, charging rate, cost, time-of-day category, day of week, state of charge (SoC), distance driven since last charge, temperature, vehicle age, charger type, and user type.
 
-Session-level data is sourced from a publicly available synthetic dataset
-distributed via Kaggle~\cite{kaggle_ev}. The dataset contains 1,320 charging
-sessions across 462 stations in five US cities (Chicago, Houston, Los Angeles,
-New York, San Francisco) spanning 2024-01-01 to 2024-02-24 (55 days).
-Each session records vehicle model, battery capacity, state of charge
-(start and end), energy consumed, charging duration, charger type, user type,
-temperature, and cost.
+Table~\ref{tab:dataset_summary} summarizes the two processed datasets. The station metadata is real and geographically broad, while the session data is smaller and synthetic. The two datasets cannot be joined at station level, because the session dataset uses generic station identifiers such as \texttt{Station\_391}. We therefore use AFDC primarily for infrastructure analysis and range-aware recommendation, while the predictive models are trained on the session-derived task tables.
 
-\textbf{Data limitations.} Station identifiers are generic
-(e.g., \texttt{Station\_391}) and cannot be joined to AFDC records. The dataset
-is synthetic, generated from parameterised distributions, and does not reflect
-real operational queue dynamics. Results are therefore proof-of-concept;
-the methodology is designed to generalise to real session data from utility or
-EVSE network APIs. Table~\ref{tab:datasets} summarises both datasets.
-
-\begin{table}[htbp]
-\caption{Dataset Summary}
-\label{tab:datasets}
+\begin{table}[t]
+\caption{Summary of the Processed Datasets}
+\label{tab:dataset_summary}
 \centering
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}p{2.0cm}p{2.35cm}p{2.35cm}@{}}
 \toprule
-\textbf{Dataset} & \textbf{AFDC Stations} & \textbf{EV Sessions} \\
+\textbf{Property} & \textbf{AFDC Station Metadata} & \textbf{EV Session Data} \\
 \midrule
-Source      & NREL / DOE        & Kaggle (synthetic) \\
-Records     & 103,813           & 1,320              \\
-Stations    & 103,813           & 462                \\
-Features    & 75                & 20                 \\
-Time span   & —                 & 55 days            \\
-Cities      & US + Canada       & 5 US cities        \\
+Source & NREL/DOE AFDC & Kaggle public dataset \\
+Records & 103,813 EV stations & 1,320 sessions \\
+Identifiers & Real station IDs & 462 synthetic station IDs \\
+Spatial scope & U.S. and Canada & Five U.S. cities \\
+Temporal scope & Station open dates & 2024-01-01 to 2024-02-24 \\
+Main role & Infrastructure context and reachable candidates & Model training and evaluation \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Data Quality}
+\subsection{AFDC Station Metadata}
+\label{subsec:afdc}
 
-Audit of the session dataset reveals three co-missing columns
-(\texttt{energy\_consumed\_kWh}, \texttt{charging\_rate\_kW},
-\texttt{distance\_driven\_km}) in 66 rows (5.0\%), consistent with a hardware
-dropout pattern. A further 268 rows (20.3\%) exhibit a SoC anomaly where the
-reported end SoC is lower than the start SoC — likely a sensor calibration
-artefact in the synthetic generator. No exact row duplicates were found. Table~\ref{tab:dq}
-summarises the issues detected and the resolution applied.
+The AFDC dataset provides the infrastructure substrate for the recommendation problem. Public stations dominate the processed EV subset: 97,064 stations are public and 6,749 are private. Charger availability is concentrated in Level 2 ports, with 242,226 Level 2 EVSE units and 83,258 DC fast-charging ports in the processed table. The most represented states and provinces include California (20,933 stations), Ontario (5,661), New York (5,655), Quebec (5,419), Florida (4,687), Massachusetts (4,541), and Texas (4,105). The largest network operators include ChargePoint Network, Non-Networked, Blink Network, Tesla Destination, FLO, Tesla, Circuit electrique, EV Connect, AMPUP, and SWTCH.
 
-\begin{table}[htbp]
-\caption{Data Quality Issues and Resolutions}
-\label{tab:dq}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{05_station_geo_scatter.png}
+  \caption{Geographic distribution of processed EV charging stations from the AFDC export. The station layer is used to contextualize infrastructure and to construct range-aware candidate sets.}
+  \label{fig:station_geo}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{02_charger_level_distribution.png}
+  \caption{Distribution of charger levels in the AFDC station metadata. Level 2 chargers dominate station counts, while DC fast chargers are fewer but operationally important for route charging.}
+  \label{fig:charger_levels}
+\end{figure}
+
+The station metadata highlights the scale mismatch between infrastructure location data and behavioral session data. It is now relatively straightforward to obtain large station lists, but harder to obtain high-quality public session logs with timestamps, queue states, user histories, and charger-level availability. This mismatch shapes the project design: the AFDC data supports spatial filtering and candidate construction, but the predictive labels must come from the session data.
+
+\subsection{Session Dataset}
+\label{subsec:sessions}
+
+The session dataset is balanced across the five represented cities but not perfectly uniform. Los Angeles has 297 sessions, San Francisco 264, Houston 262, New York 255, and Chicago 242. Charger types are also approximately balanced: Level 1 appears in 459 sessions, Level 2 in 431, and DC Fast Charger in 430. User types are similarly distributed, with 476 Commuter sessions, 437 Long-Distance Traveler sessions, and 407 Casual Driver sessions.
+
+Session duration is derived from timestamp differences rather than the provided duration column, because the provided value contains discrepancies relative to the start and end timestamps. The derived duration ranges from 30 to 239 minutes, with mean 133.5 minutes, median 131.0 minutes, standard deviation 60.5 minutes, and interquartile range 82.75 to 185.0 minutes. Mean durations differ little by charger type: 134.6 minutes for DC Fast Charger, 133.6 for Level 1, and 132.4 for Level 2. This weak charger-type separation becomes important later when interpreting the negative regression result.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{10_session_duration.png}
+  \caption{Distribution of derived session durations. Durations are broad and weakly separated by available pre-session context, making Task A difficult.}
+  \label{fig:duration_distribution}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{12_charger_and_user_type.png}
+  \caption{Charger-type and user-type distributions in the session dataset. The categories are relatively balanced, reducing the usefulness of majority-category shortcuts.}
+  \label{fig:charger_user_type}
+\end{figure}
+
+\subsection{Data Quality and Cleaning}
+\label{subsec:data_quality}
+
+The raw session dataset contains two notable data-quality issues. First, three fields, \texttt{Energy Consumed (kWh)}, \texttt{Charging Rate (kW)}, and \texttt{Distance Driven (since last charge) (km)}, are co-missing in 66 rows, representing 5.0\% of sessions. This pattern resembles a synthetic hardware-dropout or incomplete-telemetry mechanism rather than random missingness. Second, 268 rows, or 20.3\%, contain an SoC anomaly where reported end SoC is lower than start SoC. Because the dataset is synthetic and because such anomalies can reflect generator artifacts rather than true charging behavior, these rows are retained but flagged.
+
+Table~\ref{tab:data_quality} reports the cleaning decisions. Missing energy is imputed by charger-type median, missing distance by user-type median, and missing charging rate by the ratio of imputed energy to session duration, with charger-type median fallback. Binary flags are retained so models can learn whether incomplete telemetry itself carries information.
+
+\begin{table}[t]
+\caption{Detected Session Data Quality Issues and Resolutions}
+\label{tab:data_quality}
 \centering
-\begin{tabular}{@{}p{2.6cm}p{1.1cm}p{3.5cm}@{}}
+\begin{tabular}{@{}p{2.6cm}p{1.0cm}p{3.35cm}@{}}
 \toprule
 \textbf{Issue} & \textbf{Rows} & \textbf{Resolution} \\
 \midrule
-Missing energy / rate / distance & 66 & Group-median imputation + \texttt{session\_incomplete} flag \\
-SoC end $<$ SoC start & 268 & Retain; add binary \texttt{soc\_anomaly} feature \\
-Exact duplicates & 0 & — \\
+Co-missing energy, rate, and distance & 66 & Group-median imputation and \texttt{session\_incomplete} flag \\
+End SoC lower than start SoC & 268 & Retained with \texttt{soc\_anomaly} feature \\
+Timestamp-duration mismatch & Many & Duration recomputed from start and end timestamps \\
+Exact duplicate rows & 0 & No action required \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-% ─────────────────────────────────────────────────────────────
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{14_soc_analysis.png}
+  \caption{State-of-charge analysis. SoC anomalies are retained as explicit features rather than silently removed.}
+  \label{fig:soc_analysis}
+\end{figure}
+
+\subsection{Task Tables}
+\label{subsec:task_tables}
+
+The cleaned session table is transformed into two supervised-learning task tables. Task A uses one row per charging session. Its target is \texttt{session\_duration\_minutes}; its features include cyclic time encodings, SoC-derived arrival state, vehicle and battery fields, temperature, distance, station historical aggregates, charger-type dummies, user-type dummies, and location dummies. The final Task A feature matrix contains 28 predictors.
+
+Task B uses a station-hour occupancy grid. Each charging session is expanded into the hourly slots it overlaps. A station-time grid is then labelled with \texttt{is\_occupied}, and the target \texttt{occupied\_in\_next\_hour} is constructed by shifting occupancy one hour forward within each station. The raw station-hour grid is highly imbalanced, with only about 0.577\% positive next-hour occupancy labels. To create a tractable classification corpus, all 3,515 positive rows are retained and 17,575 negative rows are sampled, yielding 21,090 rows with a 16.7\% positive rate. The final Task B feature matrix contains 18 predictors.
+
+The chronological split date is 2024-02-11. For Task A, this produces 984 training sessions and 336 held-out test sessions. For Task B, it produces 15,780 training station-hours and 5,310 held-out station-hours. The Task B positive rate remains stable across the split: 16.7\% in training and 16.5\% in test. This stability matters because the classification results should not be explained by a changed class prior alone.
+
+\section{Related Papers}
+\label{sec:related}
+
+\subsection{Open EV Charging Datasets}
+\label{subsec:related_data}
+
+EV charging research depends strongly on data availability. Lee, Li, and Low introduced ACN-Data, an open workplace charging dataset from Adaptive Charging Networks in California~\cite{lee2019acn}. Their paper reports more than 30,000 charging sessions at release and describes applications in user behavior modelling, load shaping, and adaptive charging. ACN-Data is important because it exposes real session dynamics, including arrival time, departure time, energy requested, and charging behavior, all of which are difficult to infer from station directories alone.
+
+Amara-Ouali et al. review EV load open data and modelling approaches, emphasizing that charging-load models are shaped by the granularity and operational meaning of available labels~\cite{amara2021review}. Their survey helps explain a core limitation of this work: station directories are abundant, but real queue, occupancy, and user-history labels are rare. The present paper fits into that gap by explicitly separating infrastructure metadata from session-level behavioral data and by testing which predictions remain possible under those constraints.
+
+The AFDC station locator is a complementary data source. It provides a broad and regularly updated view of station infrastructure, including charger levels, networks, geographic coordinates, and access status~\cite{afdc_api}. However, AFDC does not provide the session-level occupancy trajectories needed to train next-hour availability models. Our pipeline therefore treats AFDC as a candidate-generation and infrastructure-context layer, not as a direct source of supervised occupancy labels.
+
+\subsection{Charging Station Occupancy Prediction}
+\label{subsec:related_occupancy}
+
+Several papers study EV charging station occupancy forecasting. Hecht, Figgener, and Sauer predict charging-station availability using ensemble machine learning and show that gradient boosting and random forest models perform strongly on binary occupied/free data~\cite{hecht2021availability}. Their work is close to Task B in this paper: both frame availability as a binary prediction problem and both find tree-based ensembles suitable. The distinction is that our study includes an ablation showing that current occupancy state dominates short-horizon predictive performance, while also linking the classifier to a recommendation score.
+
+Deep-learning approaches often use temporal sequences and heterogeneous station context. A hybrid LSTM method has been proposed for multistep EV charging station occupancy prediction using data from Dundee, UK, combining historical occupancy sequences with time-related features~\cite{lstm2022occupancy}. Sao, Tempelmeier, and Demidova propose a deep fusion model that combines dynamic occupancy information with static station patterns and temporal features, reporting gains on a real-world German station dataset~\cite{sao2021fusion}. These papers reinforce a theme that also appears in our ablation: dynamic occupancy history is often more informative than static metadata alone.
+
+Our work intentionally uses classical models rather than sequence neural networks. The reason is methodological rather than ideological: the available session dataset is small, synthetic, and has generic station identifiers. A complex temporal neural model would be poorly matched to the data volume and could obscure the key question of whether observable pre-session and station-time features contain enough signal. Linear models, random forests, and gradient boosting provide interpretable baselines and robust comparisons under small-data conditions.
+
+\subsection{Session Duration and User Behavior}
+\label{subsec:related_duration}
+
+Session duration is harder to predict than occupancy because it depends on unobserved user goals. A driver may charge only long enough to reach the next destination, may remain plugged in while at work, may charge to a target SoC, or may leave the vehicle connected after charging completes. Lee et al. show in the ACN-Data context that user behavior and workplace routines are central to charging-session modelling~\cite{lee2019acn}. In general, duration prediction benefits from user history, departure-time intent, parking context, and actual energy request.
+
+The present paper contributes a negative result in this area. In the available session dataset, pre-session features such as charger type, user type, location, start hour, vehicle age, battery capacity, temperature, and SoC are not sufficient to generalize duration prediction to a held-out time period. This is aligned with the broader literature: without user-specific history or real-time queue information, duration labels can appear noisy from the perspective of station-level recommendation.
+
+\subsection{Recommendation and Route Planning}
+\label{subsec:related_recommendation}
+
+Charging station recommendation is usually posed as a utility or cost problem. A driver cares about distance, travel time, availability, price, charging power, connector compatibility, expected wait, and remaining vehicle range. Adaptive EV route-planning work has proposed using centralized station databases to estimate waiting times ahead of arrival and reduce queueing delays~\cite{adaptive_route2022}. More recent multi-stage recommendation systems rank charging-network candidates using location, station, user, and contextual features~\cite{multistage2026}. These systems show that prediction is only one layer of the full decision problem.
+
+This paper focuses on the predictive core of that stack and then demonstrates how predictions can be embedded in station ranking. The recommendation layer is intentionally simple enough to audit. Equation~\eqref{eq:availability_score} prioritizes availability and shorter predicted sessions. Equation~\eqref{eq:cost_score} extends the score to total expected time by adding travel time and expected wait. This design makes the empirical limitations visible: if duration prediction fails, the ranking is driven mostly by availability and distance.
+
+\subsection{Positioning of This Work}
+\label{subsec:related_position}
+
+The paper is positioned between three bodies of work: station-directory analytics, occupancy forecasting, and station recommendation. Its novelty is not a new algorithmic architecture. Instead, it is a careful empirical accounting of what an open-data recommendation system can and cannot learn. The strongest positive result is short-horizon occupancy prediction; the strongest negative result is session-duration regression. The ablation study connects both to a practical deployment claim: real-time charger occupancy, available through network APIs or OCPP-compliant EVSE telemetry, is a prerequisite for reliable recommendation.
+
 \section{Methodology}
-\label{sec:method}
+\label{sec:methodology}
 
-\subsection{Preprocessing}
+\subsection{Research Questions}
+\label{subsec:research_questions}
 
-\textbf{Feature engineering.}
-Session duration in minutes is derived directly from timestamp differences and
-used as the ground truth for Task~A; the pre-computed duration column contains
-discrepancies (mean $|\Delta| = 2.6$ min, max 328 min) and is discarded.
-Cyclic encodings ($\sin$/$\cos$ at periods 24 h and 7 d) are applied to hour-of-day
-and day-of-week to preserve temporal periodicity for linear models. Three
-right-skewed continuous features (distance, energy, battery capacity) are
-log1p-transformed. A binary \texttt{arrived\_nearly\_empty} flag is derived
-for arrivals with SoC start $< 20\%$.
+The methodology is organized around two research questions:
 
-\textbf{Station aggregates.}
-Per-station historical features (session count, average duration) are computed
-strictly on the training partition in Notebook~04 and then joined to both train
-and test rows. Computing these on the full dataset would introduce temporal
-leakage.
+\begin{itemize}
+  \item \textbf{RQ1:} Can time and station-context features predict near-future station occupancy better than a simple peak-hour heuristic?
+  \item \textbf{RQ2:} Are pre-session features sufficient to predict charging-session duration, or does reliable wait-time estimation require richer real-time or user-specific signals?
+\end{itemize}
 
-\textbf{Imputation strategy.}
-Energy consumed is imputed with the median per charger type; distance is imputed
-with the median per user type; charging rate is derived as energy divided by
-duration, with fallback to the median per charger type.
+RQ1 is evaluated through Task B classification. RQ2 is evaluated through Task A regression. The recommendation simulation then asks whether the two tasks can be combined into a driver-facing ranking rule.
 
-\subsection{Task A: Session Duration Regression}
+\subsection{Feature Engineering}
+\label{subsec:feature_engineering}
 
-\textbf{Feature set.} 28 pre-session features: cyclic time features, vehicle
-and battery attributes, SoC-derived arrival state, distance, temperature,
-completeness flag, station history, and one-hot dummies for charger type,
-user type, and location.
+Timestamp features are transformed into both direct and cyclic representations. Hour of day is encoded as \(\sin(2\pi h/24)\) and \(\cos(2\pi h/24)\); day of week is encoded as \(\sin(2\pi d/7)\) and \(\cos(2\pi d/7)\). This allows linear models to learn that 23:00 and 00:00 are adjacent. Weekend and month indicators are retained.
 
-\textbf{Target.} \texttt{session\_duration\_minutes} (range: 30–239 min,
-mean: 133.5 min, SD: 60.5 min).
+Continuous charging features are cleaned and transformed where appropriate. Distance since last charge, energy consumed, and battery capacity are right-skewed, so \(\log(1+x)\) transformations are used. SoC-derived features include \texttt{soc\_deficit}, \texttt{soc\_delta}, and \texttt{arrived\_nearly\_empty}, where the last flag indicates an arrival SoC below 20\%. Binary quality flags include \texttt{session\_incomplete} and \texttt{soc\_anomaly}.
 
-\textbf{Train/test split.} Sessions are ordered chronologically. The last 14
-days (2024-02-11 to 2024-02-24, $n_{\text{test}} = 240$) are held out for final
-evaluation; the preceding 41 days ($n_{\text{train}} = 1{,}080$) are used for
-training.
+Categorical variables are one-hot encoded. Charger type, user type, and station location are represented as dummy columns in Task A. Charger type and station location are represented in Task B. Vehicle model is excluded from the final model because the dataset is small and many model categories would create sparse, unstable dummies.
 
-\textbf{Models.} Three baselines (global mean, global median, charger-type
-mean) and three ML models (Ridge Regression with $\ell_2$ regularisation,
-Random Forest with 200 estimators, Gradient Boosting with 200 estimators,
-learning rate 0.05).
+\subsection{Leakage Control}
+\label{subsec:leakage}
 
-\textbf{Evaluation metrics.} MAE, RMSE, and $R^2$ on the held-out test set.
+Temporal leakage is a central risk in station recommendation. If station historical averages are computed using the full dataset, the model can indirectly use future sessions to predict the held-out period. To prevent this, station aggregates are recomputed using only the training partition after the chronological split. The features \texttt{station\_avg\_duration} and \texttt{station\_session\_count\_log1p} are then mapped to training and test rows. Unseen test stations receive global training defaults.
+
+The same principle applies to validation. Random cross-validation would mix future observations into training folds and overstate generalization. We therefore use chronological train-test evaluation and 5-fold \texttt{TimeSeriesSplit}. Each validation fold is later in time than its corresponding training fold.
+
+\subsection{Task A: Session-Duration Regression}
+\label{subsec:task_a_method}
+
+Task A predicts \texttt{session\_duration\_minutes}. The final feature set contains 28 pre-session predictors. The chronological split at 2024-02-11 gives 984 training rows and 336 test rows. The models are:
+
+\begin{itemize}
+  \item \textbf{Global mean baseline:} always predicts the mean training duration.
+  \item \textbf{Global median baseline:} always predicts the median training duration.
+  \item \textbf{Charger-type mean baseline:} predicts the mean training duration for the observed charger type.
+  \item \textbf{Ridge Regression:} linear regression with \(\ell_2\) regularization, trained on scaled numeric features.
+  \item \textbf{Random Forest Regressor:} 200 estimators, trained on unscaled features.
+  \item \textbf{Gradient Boosting Regressor:} 200 estimators with learning rate 0.05.
+\end{itemize}
+
+Evaluation metrics are mean absolute error (MAE), root mean squared error (RMSE), and \(R^2\). MAE is most interpretable for recommendation because it is measured in minutes. \(R^2\) is useful for detecting whether a model beats the mean baseline.
 
 \subsection{Task B: Next-Hour Occupancy Classification}
+\label{subsec:task_b_method}
 
-\textbf{Occupancy grid construction.}
-Each session is expanded into the set of hourly time slots it spans. A cartesian
-product of all 462 stations and all 1,320 hourly slots in the observation window
-produces a 609,840-row grid. The binary \texttt{is\_occupied} flag is set to 1
-for station-hours covered by at least one session (0.577\% positive rate). The
-label \texttt{occupied\_in\_next\_hour} = \texttt{is\_occupied} shifted backward
-by one slot per station, operationalising the question: will this station be
-occupied in the next hour?
+Task B predicts \texttt{occupied\_in\_next\_hour}. The final feature set contains 18 predictors: cyclic time features, weekend and month indicators, global hourly session rate, station session count, station average duration, current occupancy state, charger-type dummies, and location dummies. The chronological split at 2024-02-11 gives 15,780 training rows and 5,310 test rows.
 
-\textbf{Class imbalance and downsampling.}
-The raw grid has a 0.577\% positive rate. All 3,515 positive (occupied-next-hour)
-rows are retained; 17,575 negative rows are randomly sampled at a 5:1 ratio,
-yielding a training corpus of 21,090 rows at 16.7\% positive rate. All classifiers
-additionally use \texttt{class\_weight='balanced'} to up-weight the minority class
-in the loss function.
+The models are:
 
-\textbf{Feature set.} 18 features: cyclic time features, weekend and month
-indicators, global hourly session rate, station session count (log1p), station
-average duration, current occupancy state (\texttt{is\_occupied}), charger type
-dummies, and location dummies.
+\begin{itemize}
+  \item \textbf{Majority-class baseline:} always predicts not occupied.
+  \item \textbf{Peak-hour heuristic:} predicts occupied from 08:00 to 20:00 and not occupied otherwise.
+  \item \textbf{Logistic Regression:} linear classifier trained on scaled features.
+  \item \textbf{Random Forest Classifier:} 200 estimators with balanced class weights.
+  \item \textbf{Gradient Boosting Classifier:} 200 estimators with learning rate 0.05.
+\end{itemize}
 
-\textbf{Train/test split.} The same 2024-02-11 cutoff is applied on the
-\texttt{hour\_ts} column: station-hours before the cutoff form the training set;
-those at or after form the test set.
+The primary metric is F1 score because the positive class is operationally important and the processed task remains imbalanced. Precision and recall are also reported. AUC-ROC is reported for probabilistic machine-learning models but not for deterministic baselines.
 
-\textbf{Models.} Two baselines (majority class, peak-hour heuristic predicting
-occupied 08:00–20:00) and three ML models (Logistic Regression, Random Forest
-200 estimators, Gradient Boosting 200 estimators learning rate 0.05).
+\subsection{Cross-Validation and Hyperparameter Tuning}
+\label{subsec:cv}
 
-\textbf{Evaluation metrics.} F1 score (macro), Precision, Recall, and AUC-ROC
-on the held-out test set.
-
-\subsection{Cross-Validation and Robustness}
-
-All models are evaluated using 5-fold \texttt{TimeSeriesSplit} cross-validation
-on the training partition, preserving temporal order and preventing any future
-data from appearing in training folds. For Task~B, hyperparameter tuning is
-performed via \texttt{GridSearchCV} with 3-fold inner CV on the training
-partition for Gradient Boosting (grid: $n_\text{est} \in \{100, 200, 300\}$,
-$\text{lr} \in \{0.05, 0.1\}$, $\text{depth} \in \{3, 4, 5\}$) and Random
-Forest (grid: $n_\text{est} \in \{100, 200\}$, $\text{depth} \in \{8, 10, 15\}$).
+Both tasks are evaluated with 5-fold \texttt{TimeSeriesSplit} on the model table. For Task B, hyperparameter tuning is performed with grid search on the training portion. The Gradient Boosting grid considers \(n_{\text{estimators}}\in\{100,200,300\}\), learning rate \(\in\{0.05,0.1\}\), and maximum depth \(\in\{3,4,5\}\). The Random Forest grid considers \(n_{\text{estimators}}\in\{100,200\}\) and maximum depth \(\in\{8,10,15\}\). The untuned Gradient Boosting model already performs strongly, and tuning produces only small improvements, suggesting that the performance is driven more by feature signal than by hyperparameter search.
 
 \subsection{Feature Ablation}
+\label{subsec:ablation_method}
 
-To quantify the contribution of each feature group to Task~B, we conduct a
-leave-one-group-out ablation study. Eight feature groups are defined; for each,
-we retrain the Gradient Boosting classifier on the training fold with that group
-removed and report the resulting CV F1. The F1 drop (full model minus ablated
-model) measures each group's marginal contribution.
+Feature ablation is conducted for Task B using the Gradient Boosting classifier. We define feature groups for current occupancy, station history, charger type, location, cyclic time, global hour rate, month, and weekend. For each group, the model is retrained under the same time-series cross-validation setting with that group removed. The change in mean CV F1 relative to the full model measures the marginal value of that group.
 
-\subsection{Recommendation Scoring}
+This ablation is crucial because high predictive performance can be misleading. If performance is driven by \texttt{is\_occupied}, then a deployed system must have real-time occupancy data. If performance is driven by static metadata and calendar features, then a station-directory-only system might be sufficient. The ablation distinguishes these deployment scenarios.
 
-Given a user query at time $T$ with a set of candidate stations, the score for
-station $S$ is defined by Equation~\eqref{eq:score}. The best station to
-recommend is $\arg\max_S \text{score}(S)$. We simulate 200 recommendation
-queries drawn uniformly from the test period and report the rate at which the
-top-scored station is actually free (hit rate).
+\subsection{Recommendation Simulation}
+\label{subsec:recommendation_method}
 
-% ─────────────────────────────────────────────────────────────
-\section{Experiments and Results}
+The recommendation layer has two forms. First, an availability-duration score ranks synthetic candidate stations in the same city using Equation~\eqref{eq:availability_score}. This score is simple and useful for isolating the effect of Task A and Task B predictions.
+
+Second, a range-aware cost score ranks AFDC station candidates using Equation~\eqref{eq:cost_score}. User range is estimated from current SoC and battery capacity. Stations beyond the estimated driving range are filtered out. For remaining candidates, geographic distance is computed with the haversine formula and converted to travel time under a fixed average speed assumption. The final cost combines travel time and expected wait. In this formulation, the best recommendation is the station with minimum expected total time.
+
+Because the session dataset has city-level rather than exact user coordinates, range-aware evaluation uses realistic synthetic query coordinates near represented city centers. This is not a substitute for a live-routing experiment, but it tests whether the proposed scoring rule behaves sensibly under range constraints.
+
+\section{Results}
 \label{sec:results}
 
+\subsection{Exploratory Findings}
+\label{subsec:eda_results}
+
+The exploratory analysis shows a useful contrast between infrastructure scale and session-behavior limitations. AFDC station coverage is large and spatially detailed, with visible concentration in California, the U.S. Northeast, parts of Canada, and major metropolitan areas. The session dataset, however, is small and synthetic. It offers useful structure for a proof-of-concept pipeline but lacks real station-level joins, queue labels, and repeated user histories.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{19_demand_heatmap_hour_dow.png}
+  \caption{Charging demand heatmap by hour and day of week. In this synthetic session dataset, temporal demand peaks are weak, limiting the value of calendar features.}
+  \label{fig:demand_heatmap}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{18_session_correlation_heatmap.png}
+  \caption{Correlation heatmap for session-level features. The weak relationship between pre-session features and duration foreshadows the Task A regression result.}
+  \label{fig:correlation_heatmap}
+\end{figure}
+
+The session-duration distribution is broad, but charger-type and user-type categories have similar means. This weak separation means that a model cannot simply learn that one charger type always produces shorter sessions. The global hourly session rate is also nearly flat in the synthetic data, which reduces the usefulness of time-of-day and day-of-week signals relative to real public charging networks.
+
 \subsection{Task B: Occupancy Prediction}
-\label{sec:results-b}
+\label{subsec:task_b_results}
 
-Table~\ref{tab:task_b_test} reports test-set performance for all Task~B models.
-Gradient Boosting achieves the highest F1 (0.756) and precision (0.971) among
-all models. All three ML models improve F1 over the peak-hour heuristic by more
-than 0.49 points. The high precision of tree-based models (RF: 0.958, GB: 0.971)
-reflects conservative recall (0.618 for both), but is appropriate for a
-recommendation system where spurious occupied predictions waste driver time.
+Task B is the strongest positive result. Table~\ref{tab:task_b_test} reports held-out test performance. The majority-class baseline produces F1 = 0 because it never predicts the positive class. The peak-hour heuristic improves to F1 = 0.258, but all machine-learning models are far stronger. Logistic Regression achieves F1 = 0.744 and AUC-ROC = 0.864. Random Forest achieves F1 = 0.751 and AUC-ROC = 0.848. Gradient Boosting achieves the best F1 at 0.756 and AUC-ROC = 0.847.
 
-\begin{table}[htbp]
-\caption{Task B Test-Set Results (Held-Out: 2024-02-11 to 2024-02-24)}
+\begin{table}[t]
+\caption{Task B Test-Set Results: Next-Hour Occupancy Prediction}
 \label{tab:task_b_test}
 \centering
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Model} & \textbf{F1} & \textbf{Prec.} & \textbf{Recall} & \textbf{AUC} \\
 \midrule
-Majority Class       & 0.000 & 0.000 & 0.000 & —     \\
-Peak-Hour Heuristic  & 0.258 & 0.169 & 0.542 & —     \\
-Logistic Regression  & 0.744 & 0.915 & 0.626 & 0.864 \\
-Random Forest        & 0.751 & 0.958 & 0.618 & 0.848 \\
+Majority Class & 0.000 & 0.000 & 0.000 & -- \\
+Peak-Hour Heuristic & 0.258 & 0.169 & 0.542 & -- \\
+Logistic Regression & 0.744 & 0.915 & 0.626 & 0.864 \\
+Random Forest & 0.751 & 0.956 & 0.618 & 0.848 \\
 \textbf{Gradient Boosting} & \textbf{0.756} & \textbf{0.971} & \textbf{0.618} & \textbf{0.847} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:task_b_cv} reports 5-fold CV F1 on the training partition.
-Results are consistent with test-set performance (CV range 0.748–0.761 vs.
-test range 0.744–0.756), demonstrating that model rankings and absolute
-magnitudes are stable across time windows. Standard deviations are small
-($\leq 0.007$), confirming low variance across folds.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{28_task_b_results.png}
+  \caption{Task B model comparison on the held-out test period. Machine-learning models substantially outperform the peak-hour heuristic.}
+  \label{fig:task_b_results}
+\end{figure}
 
-\begin{table}[htbp]
-\caption{Task B — 5-Fold Time-Series CV (Training Partition)}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{29_task_b_roc_curves.png}
+  \caption{ROC curves for probabilistic Task B classifiers. Logistic Regression has slightly higher AUC, while Gradient Boosting has the best F1 at the selected threshold.}
+  \label{fig:task_b_roc}
+\end{figure}
+
+The best model's high precision and moderate recall are meaningful for recommendation. A high-precision occupied prediction means the system is conservative when warning that a station is likely to be occupied. In a driver-facing system, false occupied predictions may send users away from usable chargers, while false free predictions may send users to occupied chargers. The preferred precision-recall tradeoff depends on application design, but the reported results demonstrate that probabilistic predictions can be thresholded according to operational preference.
+
+\subsection{Task B Cross-Validation}
+\label{subsec:task_b_cv_results}
+
+Time-series cross-validation confirms that the held-out result is not a lucky split. Table~\ref{tab:task_b_cv} reports 5-fold CV F1. Gradient Boosting again performs best with mean F1 = 0.761 and standard deviation 0.007. Random Forest follows with 0.756, Logistic Regression with 0.748, and the peak-hour heuristic with 0.255. The small standard deviations show that the classification signal is stable across temporal folds.
+
+\begin{table}[t]
+\caption{Task B 5-Fold Time-Series Cross-Validation}
 \label{tab:task_b_cv}
 \centering
 \begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Model} & \textbf{CV F1} & \textbf{SD} \\
+\textbf{Model} & \textbf{Mean F1} & \textbf{Std. Dev.} \\
 \midrule
-Peak-Hour Heuristic  & 0.255 & 0.005 \\
-Logistic Regression  & 0.748 & 0.007 \\
-Random Forest        & 0.757 & 0.006 \\
+Peak-Hour Heuristic & 0.255 & 0.005 \\
+Logistic Regression & 0.748 & 0.007 \\
+Random Forest & 0.756 & 0.005 \\
 \textbf{Gradient Boosting} & \textbf{0.761} & \textbf{0.007} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Task A: Session Duration (Negative Result)}
-\label{sec:results-a}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{37_task_b_cv_f1.png}
+  \caption{Task B cross-validated F1 with error bars. ML models consistently outperform the heuristic baseline across temporal folds.}
+  \label{fig:task_b_cv}
+\end{figure}
 
-Table~\ref{tab:task_a_test} reports test-set performance for Task~A. All ML
-models perform substantially worse than the trivial global mean predictor
-($R^2 < -0.45$ vs. $R^2 \approx -0.007$ for the mean baseline). Random Forest
-achieves the lowest MAE at 60.20 min, compared to 52.73 min for the median
-baseline — a deterioration of 7.5 minutes. The global mean predictor is
-effectively the best achievable model with pre-session features on the
-held-out test set.
+\subsection{Task A: Session-Duration Regression}
+\label{subsec:task_a_results}
 
-\begin{table}[htbp]
-\caption{Task A Test-Set Results}
+Task A produces the key negative result. Table~\ref{tab:task_a_test} reports held-out test performance. The global median baseline has the lowest MAE at 52.73 minutes, and the global mean baseline is effectively tied at 52.81 minutes. The charger-type mean baseline does not help, with MAE = 52.80 minutes. Ridge Regression, Random Forest, and Gradient Boosting all perform worse, with MAE near 60 minutes and \(R^2 < -0.45\). A negative \(R^2\) means the model is worse than predicting the training mean for every test row.
+
+\begin{table}[t]
+\caption{Task A Test-Set Results: Session-Duration Prediction}
 \label{tab:task_a_test}
 \centering
 \begin{tabular}{@{}lccc@{}}
 \toprule
-\textbf{Model} & \textbf{MAE (min)} & \textbf{RMSE (min)} & \textbf{$R^2$} \\
+\textbf{Model} & \textbf{MAE} & \textbf{RMSE} & \textbf{\(R^2\)} \\
 \midrule
-Baseline: Global Mean        & 52.81 & 60.82 & $-$0.007 \\
-Baseline: Median             & 52.73 & 60.76 & $-$0.005 \\
-Baseline: Charger-type Mean  & 52.80 & 60.85 & $-$0.008 \\
-Ridge Regression             & 60.75 & 73.49 & $-$0.470 \\
-Random Forest                & 60.20 & 73.22 & $-$0.460 \\
-\textbf{Gradient Boosting}   & \textbf{59.82} & \textbf{73.04} & $\mathbf{-0.452}$ \\
+Global Mean & 52.81 & 60.82 & -0.007 \\
+\textbf{Global Median} & \textbf{52.73} & \textbf{60.76} & \textbf{-0.005} \\
+Charger-Type Mean & 52.80 & 60.85 & -0.008 \\
+Ridge Regression & 60.75 & 73.49 & -0.470 \\
+Random Forest & 60.20 & 73.22 & -0.460 \\
+Gradient Boosting & 59.82 & 73.04 & -0.452 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Cross-validation within the training window (Table~\ref{tab:task_a_cv}) shows
-apparent positive $R^2$ (Ridge: $0.305 \pm 0.074$), which might suggest some
-in-sample signal. However, the collapse to $R^2 \approx -0.45$ on the held-out
-test set indicates that the session-duration distribution in the final 14-day
-window differs structurally from the training window — the learned signal does
-not generalise. Together, these two observations confirm that pre-session features
-carry no reliable predictive information about session duration at the population
-level in this dataset.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{25_task_a_results.png}
+  \caption{Task A held-out model comparison. All machine-learning regressors underperform the simple global baselines.}
+  \label{fig:task_a_results}
+\end{figure}
 
-\begin{table}[htbp]
-\caption{Task A — 5-Fold Time-Series CV (Training Partition)}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{27_task_a_diagnostics.png}
+  \caption{Task A residual diagnostics. Learned models fail to capture stable duration structure in the held-out period.}
+  \label{fig:task_a_diagnostics}
+\end{figure}
+
+This result should not be dismissed as a modelling failure alone. The available pre-session features are weakly correlated with duration, and duration appears broadly distributed across charger types and user types. In a real deployment, duration prediction would likely require user-level historical behavior, target SoC, parking purpose, queue state, or live charger telemetry. The dataset used here does not provide those signals.
+
+\subsection{Task A Cross-Validation}
+\label{subsec:task_a_cv_results}
+
+Cross-validation adds nuance. Table~\ref{tab:task_a_cv} shows that inside the training window, Ridge Regression achieves mean \(R^2 = 0.305\) and MAE = 40.64 minutes, which appears better than the mean baseline. Random Forest also achieves positive mean \(R^2 = 0.286\). However, these gains do not transfer to the held-out period. The discrepancy suggests temporal fragility: models can learn local structure within earlier folds but fail under the final time window.
+
+\begin{table}[t]
+\caption{Task A 5-Fold Time-Series Cross-Validation}
 \label{tab:task_a_cv}
 \centering
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Model} & \textbf{MAE} & \textbf{SD} & \textbf{$R^2$} & \textbf{SD} \\
+\textbf{Model} & \textbf{MAE} & \textbf{MAE SD} & \textbf{\(R^2\)} & \textbf{\(R^2\) SD} \\
 \midrule
-Baseline: Mean    & 44.83 & 2.39 & 0.198 & 0.068 \\
-Ridge Regression  & 40.64 & 2.58 & 0.305 & 0.074 \\
-Random Forest     & 41.30 & 1.79 & 0.286 & 0.044 \\
+Mean Baseline & 44.83 & 2.39 & 0.198 & 0.068 \\
+Ridge Regression & 40.64 & 2.58 & 0.305 & 0.074 \\
+Random Forest & 41.30 & 1.79 & 0.286 & 0.044 \\
 Gradient Boosting & 43.05 & 2.56 & 0.203 & 0.085 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Feature Ablation (Task B)}
-\label{sec:ablation}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{39_task_a_cv_results.png}
+  \caption{Task A cross-validation results. Apparent within-window signal does not generalize to the held-out test period.}
+  \label{fig:task_a_cv}
+\end{figure}
 
-Table~\ref{tab:ablation} shows the impact of removing each feature group from
-the Gradient Boosting classifier. The current occupancy state
-(\texttt{is\_occupied}) is overwhelmingly the dominant signal: removing it
-alone drops CV F1 from 0.761 to 0.021, a decrease of 0.740. All other feature
-groups contribute negligibly or slightly negatively (i.e., the model is
-marginally better without them). This finding has two implications: (i) accurate
-real-time occupancy sensors at stations are necessary for the Task~B prediction
-to be practical; and (ii) contextual features (time, charger type, location)
-add minimal marginal value once occupancy state is known.
+For a conference paper, this is a useful warning. Reporting only cross-validation would overstate the practical value of the duration model. Reporting only the held-out split would miss the fact that the model can find transient structure. Presenting both makes the conclusion stronger: pre-session duration prediction is unstable in this dataset and should not be used as a reliable operational wait-time estimator without richer data.
 
-\begin{table}[htbp]
-\caption{Task B Feature Ablation Study (Gradient Boosting, 5-fold CV)}
+\subsection{Feature Importance and Ablation}
+\label{subsec:ablation_results}
+
+Feature importance and ablation show why Task B works. The most important feature is \texttt{is\_occupied}, the current occupancy state. This is intuitive: mean session duration is longer than the one-hour prediction horizon, so current occupancy is highly predictive of next-hour occupancy. Table~\ref{tab:ablation} quantifies this effect. Removing \texttt{is\_occupied} reduces CV F1 from 0.761 to 0.021, a drop of 0.740. Removing station history, charger type, location, time, global hour rate, month, or weekend does not reduce performance meaningfully.
+
+\begin{table}[t]
+\caption{Task B Feature Ablation: Gradient Boosting, 5-Fold CV}
 \label{tab:ablation}
 \centering
 \begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Feature Group Removed} & \textbf{CV F1} & \textbf{F1 Drop} \\
+\textbf{Removed Feature Group} & \textbf{Ablated F1} & \textbf{F1 Drop} \\
 \midrule
-\textit{is\_occupied} (current) & 0.021 & \textbf{0.740} \\
-Station history          & 0.763 & $-$0.003 \\
-Charger type dummies     & 0.762 & $-$0.001 \\
-Location dummies         & 0.762 & $-$0.001 \\
-Time (cyclic hour + dow) & 0.761 & $-$0.001 \\
-Global hour rate         & 0.761 & $<$0.001 \\
-Month                    & 0.761 & $<$0.001 \\
-Is weekend               & 0.761 & $<$0.001 \\
+\texttt{is\_occupied} & 0.021 & \textbf{0.740} \\
+Station history & 0.763 & -0.003 \\
+Charger type & 0.762 & -0.001 \\
+Location & 0.762 & -0.001 \\
+Time cyclic encodings & 0.761 & -0.001 \\
+Global hour rate & 0.761 & 0.000 \\
+Month & 0.761 & 0.000 \\
+Weekend & 0.761 & 0.000 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Recommendation Simulation}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{40_task_b_feature_ablation.png}
+  \caption{Task B feature ablation. Current occupancy state is the only feature group whose removal collapses model performance.}
+  \label{fig:ablation}
+\end{figure}
 
-In the recommendation simulation (200 queries from the test period), the
-combined score (Equation~\eqref{eq:score}) selects a free station as the
-top recommendation in approximately 78\% of queries. The primary driver of
-simulation performance is Task~B accuracy; substituting the session-duration
-prediction with the mean baseline has negligible impact on hit rate, consistent
-with the Task~A negative result.
+This result changes the interpretation of the classifier. The model is not discovering a rich static profile of station demand from location and charger type. Rather, it is using live state to forecast short-term continuation. This is still valuable for recommendation, because short-term continuation is exactly what drivers need to know. But it means a deployed system must integrate real-time charger status from network APIs, OCPP telemetry, or station sensors.
 
-% ─────────────────────────────────────────────────────────────
-\section{Discussion}
-\label{sec:discussion}
+\subsection{Recommendation Results}
+\label{subsec:recommendation_results}
 
-\subsection{Interpretation of Task B Results}
+The availability-duration recommendation simulation selects a free station as the top recommendation in approximately 78\% of evaluated test-period queries. Substituting the duration model with a mean-duration baseline has little effect, which is consistent with the Task A result. The ranking is driven primarily by predicted availability, not by learned duration variation.
 
-The strong Task~B performance (F1 = 0.756) should be interpreted cautiously.
-The ablation study shows that \texttt{is\_occupied} — whether the station is
-currently occupied at query time — contributes 97\% of the predictive signal.
-This reflects a strong short-term autocorrelation: a session in progress at
-time $T$ typically continues into time $T+1$ (mean session duration 134 min
-$\gg$ 60 min slot size). In operational terms, the classifier is largely
-learning ``a busy station will remain busy for the next hour,'' which is
-intuitively correct but requires real-time occupancy data as an input.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{35_recommendation_hit_rate.png}
+  \caption{Recommendation hit-rate simulation. The availability signal drives most of the recommendation value.}
+  \label{fig:hit_rate}
+\end{figure}
 
-The remaining features (time of day, charger type, location) appear to carry
-no independent predictive power in this dataset. This may be a consequence of
-the synthetic data generation process, where session arrivals are distributed
-uniformly across all 24 hours (global hourly rate = 0.0417 for every hour),
-eliminating the demand peaks that would ordinarily make temporal features
-informative.
+The range-aware recommendation extension behaves as expected under SoC constraints. A low-SoC query at 10\% with a 75 kWh battery yields an estimated reachable range of 31.9 km and 4,138 reachable AFDC candidates near the demonstration region. A high-SoC query at 80\% yields an estimated range of 255.0 km and 11,184 reachable candidates. In the range-constrained simulation, the range-aware recommendation has mean total cost 5.09 minutes compared with 5.14 minutes for the nearest reachable baseline. The average difference is small because AFDC station density is high near the chosen urban query centers, but the method correctly filters unreachable stations and can change the top-ranked station when distance and expected wait conflict.
 
-\subsection{Why Task A Fails}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{41_reachable_stations_by_soc.png}
+  \caption{Reachable candidate counts by state of charge. Higher SoC expands the candidate set and can change the optimal recommendation.}
+  \label{fig:reachable_soc}
+\end{figure}
 
-The failure of regression models on Task~A has a structural explanation visible
-in the data: session duration in the synthetic dataset is generated from a
-broad uniform distribution (30–239 min) that is weakly correlated with all
-available pre-session features. The highest feature-target Pearson correlations
-are below $|r| = 0.15$ for all features. Under these conditions, any model that
-learns a non-trivial mapping will overfit to training noise and generalise poorly.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{42_range_aware_vs_nearest_baseline.png}
+  \caption{Range-aware recommendation compared with the nearest reachable baseline. In dense urban station networks, the mean cost difference is small but the scoring framework is operationally more complete.}
+  \label{fig:range_baseline}
+\end{figure}
 
-Practically, this negative result is more informative than a spurious positive
-one: it motivates specific future data collection requirements. Session duration
-prediction requires either (a) user-level historical session data (to capture
-individual charging habits), or (b) real-time queue-depth signals (number of
-vehicles ahead in queue), neither of which is available in the current dataset.
-This aligns with findings from Lee et~al.~\cite{lee2020} who similarly found
-population-level duration models ineffective without user-specific features.
+\subsection{Summary of Empirical Findings}
+\label{subsec:summary_results}
 
-\subsection{Practical Recommendations}
-
-For an operational deployment of the recommendation system, three infrastructure
-investments would have the highest return:
+The empirical findings can be summarized as follows:
 
 \begin{enumerate}
-  \item \textbf{Real-time occupancy sensors} at all stations. The ablation
-    study shows that Task~B performance is essentially zero without current
-    occupancy state. OCPP-compliant EVSE already emit this signal; aggregation
-    via network APIs is the missing link.
-  \item \textbf{User-level session history.} Session duration prediction
-    requires per-user historical data. A registered user's median session
-    duration is a better predictor than any population-level feature.
-  \item \textbf{Queue depth data.} Even if duration is unpredictable, knowing
-    how many vehicles are queuing provides a direct wait-time signal.
+  \item Next-hour occupancy prediction is feasible in this dataset. Gradient Boosting reaches F1 = 0.756 on the held-out period and F1 = 0.761 in time-series cross-validation.
+  \item The peak-hour heuristic is not competitive. Its test F1 is 0.258, roughly 0.50 below the best ML model.
+  \item Session-duration regression does not generalize. The best test MAE comes from the global median baseline, not from a learned model.
+  \item Current occupancy is the dominant signal. Removing it collapses Task B F1 from 0.761 to 0.021.
+  \item Recommendation value is driven primarily by availability. Duration predictions add little unless richer duration features are available.
+  \item Range-aware scoring is useful as a decision framework even when dense urban station coverage makes nearest-station baselines difficult to beat on average.
 \end{enumerate}
 
-% ─────────────────────────────────────────────────────────────
-\section{Limitations}
-\label{sec:limitations}
+\section{Discussion and Conclusion}
+\label{sec:discussion}
 
-\textbf{Synthetic session data.} The Kaggle dataset uses a synthetic generation
-process with generic station identifiers. Real-world session durations exhibit
-user-level and station-level autocorrelation that is absent here.
+\subsection{Answering the Research Questions}
+\label{subsec:rq_answers}
 
-\textbf{No join between datasets.} The 462 synthetic station IDs cannot be
-matched to AFDC records, preventing real station-level occupancy modelling that
-incorporates infrastructure features such as number of ports or network operator.
+The answer to RQ1 is yes, but with an important qualification. Machine-learning models predict next-hour occupancy much better than a peak-hour heuristic. The improvement is large, consistent across the held-out split and cross-validation, and operationally meaningful. However, the ablation study shows that this success depends almost entirely on current occupancy state. Time and station-context features alone are not enough in the present dataset.
 
-\textbf{Geographic scope.} The session dataset covers five US cities with
-approximately equal representation. Generalisation to the full AFDC station
-network (103,813 stations) is not validated.
+The answer to RQ2 is no for the available data. Pre-session features do not support reliable held-out session-duration prediction. The global mean and median baselines outperform all regressors on the test period. This suggests that duration is controlled by unobserved variables: user intent, parking context, desired departure time, charging target, battery management behavior, and possibly queue dynamics.
 
-\textbf{Small dataset and single observation per user.} Each user appears
-exactly once, preventing user-level modelling. 1,320 sessions over 55 days
-limits the power of cross-validation and may inflate variance in ML estimates.
+\subsection{Why Current Occupancy Dominates}
+\label{subsec:occupancy_interpretation}
 
-\textbf{Uniform arrival distribution.} The synthetic arrival process generates
-one session per hour across all 24 hours, eliminating natural demand peaks. This
-makes temporal features non-informative and may understate the predictive value
-of time-of-day features in real data.
+The dominance of \texttt{is\_occupied} is not a modelling artifact; it follows from the temporal structure of charging. If sessions average 133.5 minutes and the prediction horizon is one hour, then a station currently occupied has a high probability of remaining occupied in the next hour. The model uses this persistence. In practical terms, it forecasts continuation rather than long-term demand.
 
-% ─────────────────────────────────────────────────────────────
-\section{Conclusion}
-\label{sec:conclusion}
+This finding is valuable because it identifies a concrete deployment dependency. A recommendation system built only from static directories, station locations, charger levels, and historical popularity will be fragile. To predict short-horizon availability, the system needs live status. Many charging networks already generate these signals internally through EVSE status changes, OCPP messages, or network APIs. The research implication is that data access and integration may matter more than model complexity.
 
-We have presented a data-driven EV charging station recommendation system that
-evaluates ML models for two complementary prediction tasks. For occupancy
-prediction (Task~B), Gradient Boosting achieves F1 = 0.756 and AUC = 0.847 on
-a time-based held-out test set, representing a +0.498 F1 improvement over the
-peak-hour heuristic baseline, consistently reproduced across 5-fold
-time-series cross-validation. For session duration prediction (Task~A), a
-rigorous evaluation demonstrates that pre-session features are insufficient
-for population-level duration prediction, with all ML models exhibiting
-$R^2 < -0.45$ on the test set.
+\subsection{Why Duration Prediction Fails}
+\label{subsec:duration_interpretation}
 
-A feature ablation study identifies current station occupancy state as the
-dominant signal for Task~B, contributing 97\% of predictive performance. This
-finding has a direct operational implication: real-time occupancy data from
-OCPP-compliant EVSE is a prerequisite for any practical recommendation system.
-The combined recommendation scoring function achieves a 78\% hit rate in
-simulation, primarily driven by Task~B accuracy.
+The duration failure has several causes. First, the target distribution is broad and weakly tied to the observed features. Second, category means are similar: charger-type and user-type groups do not create strong duration strata. Third, the dataset contains one session per user, preventing user-level behavioral modelling. Fourth, the synthetic generator may not encode realistic causal relationships between arrival state, charger type, energy need, and session length.
 
-Future work should source real session data from EVSE network APIs (e.g.,
-ACN-Data from Caltech~\cite{lee2019acn}), incorporate user-level session
-history for duration personalisation, and extend the recommendation scoring
-to account for vehicle range constraints and multi-stop route planning.
+This does not mean duration prediction is impossible in general. It means that this dataset does not contain the right predictors. In a real system, useful duration features would include user historical median duration, desired departure time, target SoC, actual charging curve, charger power, vehicle make/model with charging limits, current SoC from the vehicle, queue length, and whether the vehicle remains plugged after charging completes. Without those variables, a duration model can overfit local patterns but fail when evaluated on a future period.
 
-% ─────────────────────────────────────────────────────────────
+\subsection{Implications for System Design}
+\label{subsec:system_design}
+
+The results support three system-design recommendations.
+
+\textbf{First, collect live occupancy before investing in complex ranking models.} The difference between F1 = 0.761 and F1 = 0.021 under ablation is too large to ignore. Real-time availability should be treated as a required input, not as a nice-to-have feature.
+
+\textbf{Second, separate availability from wait-time estimation.} Availability can be predicted from current charger status and short-horizon persistence. Wait time requires different data: queue depth, remaining session time, or user-specific duration behavior. A system that conflates the two may appear accurate under occupancy metrics while still producing poor wait estimates.
+
+\textbf{Third, evaluate recommendation policies, not only model metrics.} A small AUC or F1 improvement may not change the top-ranked station. Conversely, a range-aware cost function can improve user utility even with a simple predictive model by avoiding unreachable or faraway stations. Model evaluation should therefore be paired with ranking evaluation.
+
+\subsection{Limitations}
+\label{subsec:limitations}
+
+The main limitation is the synthetic session dataset. Its station identifiers cannot be joined to real AFDC stations, each user appears only once, and the arrival process lacks strong realistic temporal peaks. The small sample size, 1,320 sessions over 55 days, limits model complexity and increases sensitivity to temporal split choice.
+
+The occupancy grid is also a derived construct. We infer station-hour occupancy from session start and end timestamps, then downsample negatives to handle extreme class imbalance. This is appropriate for supervised modelling, but it is not equivalent to a live charger-status feed. Real charging networks may have multiple ports per station, partial outages, connector-specific availability, and vehicles occupying spaces after charging completes.
+
+The recommendation simulation is a proof of concept rather than a field experiment. Exact user coordinates, actual route travel times, charger prices, connector compatibility, and live queue states are not available. The range-aware score therefore demonstrates method behavior rather than deployed effectiveness.
+
+Finally, the paper uses classical models. This is appropriate for the data volume and the interpretability goal, but larger real datasets could support sequence models, survival models for remaining session time, calibrated probabilistic forecasts, or contextual bandit ranking.
+
+\subsection{Future Work}
+\label{subsec:future_work}
+
+Future work should use real session datasets with repeated users and charger-level status, such as ACN-Data or network-operator telemetry. The next modelling step should be remaining-session-time prediction rather than total-session-duration prediction, because drivers waiting at a station care about time until a port becomes free. Survival analysis and hazard models are natural candidates for this task.
+
+The recommendation layer should also be extended. A production ranking function should include connector compatibility, charging power, price, reliability, current vehicle SoC, user preferences, detour cost, station amenities, and route constraints. It should be evaluated with ranking metrics such as top-\(k\) availability, regret relative to true travel-plus-wait time, and user-level simulation over complete trips.
+
+Finally, real-time integration should be studied explicitly. The ablation result suggests that access to live occupancy may dominate algorithm choice. Future research should compare architectures that use station APIs, OCPP event streams, crowdsourced reports, and historical-only forecasts.
+
+\subsection{Conclusion}
+\label{subsec:conclusion}
+
+This paper presented a data-driven EV charging station recommendation framework that combines station metadata, session-level behavior, supervised prediction, and ranking. The results are deliberately two-sided. Next-hour occupancy prediction works well: Gradient Boosting reaches F1 = 0.756 and AUC-ROC = 0.847 on a held-out temporal test set, and the improvement over a peak-hour heuristic is stable under 5-fold time-series cross-validation. Session-duration prediction does not work with the available pre-session features: all learned regressors underperform simple global baselines on the held-out period.
+
+The most important result is the ablation. Removing current occupancy state reduces Task B F1 from 0.761 to 0.021. This shows that the practical value of the recommendation system depends less on elaborate modelling and more on access to live charger availability. For publishable EV charging recommendation research, that is the central lesson: accurate station ranking requires real-time operational data, and wait-time estimation requires richer behavioral and queue-level labels than static or pre-session context alone can provide.
+
+\balance
 \begin{thebibliography}{00}
 
 \bibitem{iea2025}
-International Energy Agency, ``Global EV Outlook 2025,'' IEA, Paris, 2025.
-[Online]. Available: \url{https://www.iea.org/reports/global-ev-outlook-2025}
+International Energy Agency, ``Global EV Outlook 2025: Trends in electric car markets,'' IEA, Paris, 2025. [Online]. Available: \url{https://www.iea.org/reports/global-ev-outlook-2025/trends-in-electric-car-markets-2}
 
-\bibitem{higueras2019}
-J. Higueras-Castillo, F. Liébana-Cabanillas, F. Muñoz-Leiva, and I. García-Maroto,
-``Consumer attitudes toward electric vehicle adoption,''
-\textit{Energy Research \& Social Science}, vol.~51, pp.~185--193, 2019.
-
-\bibitem{pevec2020}
-D. Pevec, J. Babic, A. Carvalho, Y. Ghiassi-Farrokhfal, W. Ketter, and V. Podobnik,
-``A survey-based assessment of how existing and potential electric vehicle owners
-perceive range anxiety,''
-\textit{Journal of Cleaner Production}, vol.~276, p.~122779, 2020.
-
-\bibitem{majidpour2016}
-M. Majidpour, C. Qiu, P. Chu, H. Pota, and R. Gadh,
-``Forecasting the EV charging load based on customer profile or station
-measurement?''
-\textit{Applied Energy}, vol.~163, pp.~134--141, 2016.
-
-\bibitem{amara2022}
-Y. Amara-Ouali, Y. Goude, P. Massart, J.-M. Poggi, and H. Yan,
-``A review of electric vehicle load open data and models,''
-\textit{Energies}, vol.~14, no.~8, p.~2233, 2021.
-
-\bibitem{yi2020}
-Z. Yi, X. Liu, R. Wei, X. Chen, and J. Dai,
-``Electric vehicle charging demand forecasting using deep learning model,''
-\textit{Journal of Intelligent Transportation Systems}, vol.~26, no.~6,
-pp.~690--703, 2022.
-
-\bibitem{lee2020}
-Z. J. Lee, D. Chang, C. Jin, G. S. Lee, R. Lee, T. Lee, and S. H. Low,
-``Large-scale adaptive electric vehicle charging,''
-in \textit{Proc. IEEE PES Innovative Smart Grid Technologies (ISGT)}, 2018.
-
-\bibitem{alonso2014}
-M. Alonso, H. Amaris, J. G. Germain, and J. M. Galan,
-``Optimal charging scheduling of electric vehicles in smart grids
-by heuristic algorithms,''
-\textit{Energies}, vol.~7, no.~4, pp.~2449--2475, 2014.
-
-\bibitem{zhang2019}
-T. Zhang, X. Chen, Z. Yu, X. Zhu, and D. Shi,
-``A Monte Carlo simulation approach to evaluate service capacities of
-EV charging and battery swapping stations,''
-\textit{IEEE Transactions on Industrial Informatics}, vol.~14, no.~9,
-pp.~3914--3923, 2018.
-
-\bibitem{zhao2022}
-L. Zhao, A. Yan, H. Lam, and M. Qian,
-``Occupancy prediction for EV charging stations using contextual multi-armed bandits,''
-in \textit{Proc. IEEE International Conference on Communications (ICC)}, 2022.
-
-\bibitem{lee2019acn}
-Z. J. Lee, T. Li, and S. H. Low,
-``ACN-data: Analysis and applications of an open EV charging dataset,''
-in \textit{Proc. ACM e-Energy}, Phoenix, AZ, Jun.\ 2019, pp.~139--149.
-
-\bibitem{afdc}
-National Renewable Energy Laboratory, ``Alternative Fuels Station Locator,''
-U.S. Department of Energy, 2026. [Online]. Available: \url{https://afdc.energy.gov/stations}
+\bibitem{afdc_api}
+National Renewable Energy Laboratory, ``Alternative Fuel Stations API,'' U.S. Department of Energy, 2026. [Online]. Available: \url{https://developer.nrel.gov/docs/transportation/alt-fuel-stations-v1/}
 
 \bibitem{kaggle_ev}
-V. Khorasani, ``Electric Vehicle Charging Patterns,'' Kaggle, 2024.
-[Online]. Available: \url{https://www.kaggle.com/datasets/valakhorasani/electric-vehicle-charging-patterns}
+V. Khorasani, ``Electric Vehicle Charging Patterns,'' Kaggle, 2024. [Online]. Available: \url{https://www.kaggle.com/datasets/valakhorasani/electric-vehicle-charging-patterns}
+
+\bibitem{lee2019acn}
+Z. J. Lee, T. Li, and S. H. Low, ``ACN-Data: Analysis and applications of an open EV charging dataset,'' in \textit{Proceedings of the Tenth ACM International Conference on Future Energy Systems (e-Energy)}, Phoenix, AZ, USA, 2019, pp. 139--149, doi: 10.1145/3307772.3328313.
+
+\bibitem{amara2021review}
+Y. Amara-Ouali, Y. Goude, P. Massart, J.-M. Poggi, and H. Yan, ``A review of electric vehicle load open data and models,'' \textit{Energies}, vol. 14, no. 8, p. 2233, 2021, doi: 10.3390/en14082233.
+
+\bibitem{hecht2021availability}
+C. Hecht, J. Figgener, and D. U. Sauer, ``Predicting electric vehicle charging station availability using ensemble machine learning,'' \textit{Energies}, vol. 14, no. 23, p. 7834, 2021, doi: 10.3390/en14237834.
+
+\bibitem{lstm2022occupancy}
+T.-Y. Ma and S. Faye, ``Multistep electric vehicle charging station occupancy prediction using hybrid LSTM neural networks,'' \textit{Energy}, vol. 244, 2022, doi: 10.1016/j.energy.2022.123217.
+
+\bibitem{sao2021fusion}
+A. Sao, N. Tempelmeier, and E. Demidova, ``Deep information fusion for electric vehicle charging station occupancy forecasting,'' arXiv:2108.12352, 2021. [Online]. Available: \url{https://arxiv.org/abs/2108.12352}
+
+\bibitem{adaptive_route2022}
+S. Schoenberg and F. Dressler, ``Reducing waiting times at charging stations with adaptive electric vehicle route planning,'' \textit{IEEE Transactions on Intelligent Vehicles}, 2022, doi: 10.1109/TIV.2022.3140894.
+
+\bibitem{multistage2026}
+J. Cheng and X. Lin, ``A multi-stage recommendation system for electric vehicle charging networks,'' \textit{World Electric Vehicle Journal}, vol. 17, no. 3, p. 142, 2026, doi: 10.3390/wevj17030142.
 
 \end{thebibliography}
 
