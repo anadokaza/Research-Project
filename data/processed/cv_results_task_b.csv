@@ -1,5 +1,5 @@
 Model,F1 Mean,F1 Std,AUC Mean,AUC Std
 Logistic Regression,0.7481,0.0071,,
-Random Forest,0.7568,0.0057,,
+Random Forest,0.7564,0.0051,,
 Gradient Boosting,0.7607,0.007,,
 Baseline: Peak-Hour Heuristic,0.2547,0.0054,,
