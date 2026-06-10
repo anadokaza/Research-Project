@@ -1,4 +1,4 @@
-  <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -283,7 +283,7 @@
       <div class="meta-item"><strong>Dimitar Peshevski</strong>Asst. Prof., Faculty</div>
       <div class="meta-item"><strong>6 Notebooks</strong>Full pipeline</div>
       <div class="meta-item"><strong>40 Figures</strong>EDA → Robustness</div>
-      <div class="meta-item"><strong>2 Datasets</strong>AFDC + Kaggle sessions</div>
+      <div class="meta-item"><strong>2 Datasets</strong>AFDC + Boulder Open Data</div>
     </div>
   </div>
 
@@ -348,22 +348,22 @@
           <div class="badge"><span class="dot" style="background:var(--accent)"></span>Access type (public / private)</div>
           <div class="badge"><span class="dot" style="background:var(--accent)"></span>Open date</div>
         </div>
-        <p style="font-size:0.78rem;">Used for EDA and infrastructure analysis. Station IDs cannot be joined to session data.</p>
+        <p style="font-size:0.78rem;">Used for EDA and infrastructure analysis. Station infrastructure context for the Boulder network.</p>
       </div>
-      <div class="card card-purple" style="display:flex;flex-direction:column;gap:16px;">
+      <div class="card card-green" style="display:flex;flex-direction:column;gap:16px;">
         <div>
-          <div style="font-size:0.7rem;color:var(--accent2);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Dataset 2 — Kaggle Sessions (Synthetic)</div>
-          <div style="font-size:1.8rem;font-weight:800;color:var(--accent2);">1,320</div>
-          <div style="font-size:0.8rem;color:var(--muted);">Sessions · 462 stations · 55 days · 5 cities</div>
+          <div style="font-size:0.7rem;color:var(--accent3);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:6px;">Dataset 2 — Boulder Open Data (Real Sessions)</div>
+          <div style="font-size:1.8rem;font-weight:800;color:var(--accent3);">136,105</div>
+          <div style="font-size:0.8rem;color:var(--muted);">Sessions · 48 stations · Jan 2018 – Nov 2023 · Boulder, CO</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Start / end time &amp; duration</div>
-          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Energy consumed &amp; cost</div>
-          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>State of charge (start &amp; end)</div>
-          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Charger type · User type</div>
-          <div class="badge"><span class="dot" style="background:var(--accent2)"></span>Temperature · Battery capacity</div>
+          <div class="badge"><span class="dot" style="background:var(--accent3)"></span>Station name &amp; address</div>
+          <div class="badge"><span class="dot" style="background:var(--accent3)"></span>Start / end time &amp; duration</div>
+          <div class="badge"><span class="dot" style="background:var(--accent3)"></span>Energy consumed (kWh)</div>
+          <div class="badge"><span class="dot" style="background:var(--accent3)"></span>Port type (Level 2 AC)</div>
+          <div class="badge"><span class="dot" style="background:var(--accent3)"></span>City of Boulder municipal network</div>
         </div>
-        <p style="font-size:0.78rem;">Jan 1 – Feb 24, 2024. Train cutoff: <strong>Feb 11</strong> (last 14 days held out).</p>
+        <p style="font-size:0.78rem;">Real operational data. Train cutoff: <strong>2023-01-01</strong> — last year (37,949 sessions) held out for testing.</p>
       </div>
     </div>
   </div>
@@ -371,36 +371,36 @@
   <!-- ─── SLIDE 3 — DATA QUALITY ─── -->
   <div class="slide" id="s3">
     <div class="slide-label">Data Quality</div>
-    <h2>Audit Findings &amp; Fixes</h2>
+    <h2>Audit Findings &amp; Fixes — Boulder Data</h2>
     <div class="cols cols-3 flex-1">
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
         <div class="stat stat-yellow">
-          <div class="stat-value">5%</div>
-          <div class="stat-label">Missing data (66 rows)</div>
+          <div class="stat-value">12,031</div>
+          <div class="stat-label">Rows filtered out (8.1%)</div>
         </div>
-        <p>Three columns co-missing: <strong>energy, rate, distance</strong> — consistent with a hardware dropout pattern.</p>
+        <p>Removed rows with <strong>zero or negative energy</strong> (failed charges), sessions with duration &lt; 1 min (phantom starts), and duplicates.</p>
         <div class="callout">
-          <strong>Fix:</strong> Group-median imputation (energy → per charger type, distance → per user type, rate → derived from energy ÷ duration). Added <strong>session_incomplete</strong> flag.
+          <strong>Fix:</strong> Hard filter on energy &gt; 0 kWh and duration &gt; 0. Retained 136,105 clean sessions from 148,136 raw rows.
         </div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
         <div class="stat stat-red">
-          <div class="stat-value">268</div>
-          <div class="stat-label">SoC anomalies (20.3%)</div>
+          <div class="stat-value">~48%</div>
+          <div class="stat-label">Sessions idle (low energy, long time)</div>
         </div>
-        <p>End SoC lower than start SoC — likely a sensor calibration artefact in the synthetic generator.</p>
+        <p>Many sessions show very long duration with low kWh — cable left plugged in after charging completes ("idle" behaviour).</p>
         <div class="callout callout-red">
-          <strong>Fix:</strong> Rows retained. Added binary <strong>soc_anomaly</strong> feature to expose the pattern to the model.
+          <strong>Retained:</strong> Idle sessions are real occupancy events. The station is physically blocked during idle time, which is exactly what the model needs to learn.
         </div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
         <div class="stat stat-green">
-          <div class="stat-value">0</div>
-          <div class="stat-label">Duplicate rows</div>
+          <div class="stat-value">48</div>
+          <div class="stat-label">Named stations (cleaned)</div>
         </div>
-        <p>No exact row duplicates or station + time near-duplicates found.</p>
+        <p>Station names contain city prefix (e.g. <code>BOULDER / AIRPORT ST1</code>). Cleaned to lowercase slug for dummy encoding.</p>
         <div class="callout callout-green">
-          <strong>Duration column discarded.</strong> 99% of rows have a mismatch (mean 2.6 min, max 328 min) vs. timestamps. Timestamps are ground truth.
+          <strong>Encoding:</strong> 48 station dummies replace generic charger-type / location dummies from earlier design. Each station gets its own binary indicator.
         </div>
       </div>
     </div>
@@ -474,27 +474,27 @@
         </div>
         <div class="card">
           <h3>Occupancy grid construction</h3>
-          <p>Each session is <strong>expanded into hourly slots</strong> it spans. A cartesian product of 462 stations × 1,320 hour-slots creates a 609,840-row grid. Label = <em>is the next slot occupied?</em></p>
+          <p>Each session expanded into hourly slots it spans. <strong>48 stations × 51,835 hours</strong> = 2,488,080-row raw grid. Label = <em>is the next slot occupied?</em> Raw positive rate: 7.91% → 2:1 downsampling → <strong>590,556 rows at 33.3%</strong>.</p>
         </div>
         <div class="card card-purple">
           <h3>Leakage prevention</h3>
-          <p>Station aggregate features (avg duration, session count) are <strong>computed on training fold only</strong> in Notebook 04, then joined to both train and test rows.</p>
+          <p>Station aggregate features (avg duration, log1p session count) are <strong>computed on training fold only</strong>, then joined to both train and test rows.</p>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="card">
-          <h3>Task A — 28 features</h3>
-          <p style="margin-bottom:10px;">Cyclic time, battery capacity, SoC deficit, distance (log1p), temperature, session_incomplete flag, station history, charger/user/location dummies.</p>
-          <p style="font-size:0.78rem;"><span class="tag tag-red">EXCLUDED</span> energy, cost, SoC end — all post-session / leaky</p>
+          <h3>Task A — 59 features</h3>
+          <p style="margin-bottom:10px;">7 cyclic time features, 3 station history aggregates, global hour rate, <strong>48 station dummies</strong>. No SoC / battery / temperature (not in Boulder data).</p>
+          <p style="font-size:0.78rem;"><span class="tag tag-red">EXCLUDED</span> energy — post-session / leaky</p>
         </div>
         <div class="card">
-          <h3>Task B — 18 features</h3>
-          <p style="margin-bottom:10px;">Cyclic time, weekend, month, global hour rate, station history, <strong>current occupancy state</strong>, charger type, location dummies.</p>
-          <p style="font-size:0.78rem;"><span class="tag tag-blue">KEY SIGNAL</span> is_occupied (current) — dominates model</p>
+          <h3>Task B — 59 features</h3>
+          <p style="margin-bottom:10px;">7 cyclic time features, 3 station history aggregates, global hour rate, <strong>is_occupied (current)</strong>, <strong>48 station dummies</strong>.</p>
+          <p style="font-size:0.78rem;"><span class="tag tag-blue">KEY SIGNAL</span> is_occupied (current) — most important feature</p>
         </div>
         <div class="card card-green">
-          <h3>Class imbalance (Task B)</h3>
-          <p>Raw positive rate: <strong>0.577%</strong>. Solved with 5:1 negative downsampling → 21,090 rows at 16.7% positive rate + <strong>class_weight='balanced'</strong>.</p>
+          <h3>CV subsampling (new step)</h3>
+          <p>590K rows is too large for Gradient Boosting cross-validation. Used every 9th row (65K rows) preserving <strong>temporal order</strong> and 33.1% class balance for CV and ablation.</p>
         </div>
       </div>
     </div>
@@ -508,24 +508,24 @@
       <div style="display:flex;flex-direction:column;gap:16px;justify-content:center;">
         <div class="card card-green">
           <div class="stat stat-green">
-            <div class="stat-value">0.756</div>
+            <div class="stat-value">0.919</div>
             <div class="stat-label">Gradient Boosting F1 (test set)</div>
           </div>
         </div>
         <div class="card">
           <div class="stat stat-blue">
-            <div class="stat-value">0.847</div>
+            <div class="stat-value">0.963</div>
             <div class="stat-label">AUC-ROC (test set)</div>
           </div>
         </div>
         <div class="card">
           <div class="stat stat-purple">
-            <div class="stat-value">+0.498</div>
-            <div class="stat-label">F1 gain over peak-hour baseline</div>
+            <div class="stat-value">+0.243</div>
+            <div class="stat-label">F1 gain over peak-hour baseline (0.677)</div>
           </div>
         </div>
         <div class="callout callout-green" style="font-size:0.82rem;">
-          Results are <strong>stable</strong> across all 5 CV folds (SD ≤ 0.007). Model rankings are consistent between CV and test set.
+          CV F1 = <strong>0.872 ± 0.037</strong> across all 5 folds. The real demand peaks in Boulder make the peak-hour heuristic itself strong (0.677) — ML adds meaningful structure on top.
         </div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
@@ -533,10 +533,10 @@
           <thead><tr><th>Model</th><th>F1</th><th>Precision</th><th>Recall</th><th>AUC</th></tr></thead>
           <tbody>
             <tr><td>Majority Class</td><td>0.000</td><td>0.000</td><td>0.000</td><td>—</td></tr>
-            <tr><td>Peak-Hour Heuristic</td><td>0.258</td><td>0.169</td><td>0.542</td><td>—</td></tr>
-            <tr><td>Logistic Regression</td><td>0.744</td><td>0.915</td><td>0.626</td><td>0.864</td></tr>
-            <tr><td>Random Forest</td><td>0.751</td><td>0.958</td><td>0.618</td><td>0.848</td></tr>
-            <tr class="highlight-green"><td>Gradient Boosting ★</td><td>0.756</td><td>0.971</td><td>0.618</td><td>0.847</td></tr>
+            <tr><td>Peak-Hour Heuristic</td><td>0.677</td><td>0.621</td><td>0.743</td><td>—</td></tr>
+            <tr><td>Logistic Regression</td><td>0.817</td><td>0.876</td><td>0.766</td><td>0.880</td></tr>
+            <tr><td>Random Forest</td><td>0.901</td><td>0.874</td><td>0.930</td><td>0.959</td></tr>
+            <tr class="highlight-green"><td>Gradient Boosting ★</td><td>0.919</td><td>0.940</td><td>0.899</td><td>0.963</td></tr>
           </tbody>
         </table>
         <div style="margin-top:8px;">
@@ -544,19 +544,19 @@
           <div class="bar-chart">
             <div class="bar-row">
               <div class="bar-label">Peak-Hour</div>
-              <div class="bar-track"><div class="bar-fill bar-gray" style="width:33.8%">0.255</div></div>
+              <div class="bar-track"><div class="bar-fill bar-gray" style="width:63.3%">0.552 ± 0.114</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Logistic Regression</div>
-              <div class="bar-track"><div class="bar-fill bar-blue" style="width:98.3%">0.748</div></div>
+              <div class="bar-track"><div class="bar-fill bar-blue" style="width:90.5%">0.788 ± 0.106</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Random Forest</div>
-              <div class="bar-track"><div class="bar-fill bar-purple" style="width:99.3%">0.757</div></div>
+              <div class="bar-track"><div class="bar-fill bar-purple" style="width:97.5%">0.849 ± 0.076</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Gradient Boosting</div>
-              <div class="bar-track"><div class="bar-fill bar-green" style="width:100%">0.761</div></div>
+              <div class="bar-track"><div class="bar-fill bar-green" style="width:100%">0.872 ± 0.037</div></div>
             </div>
           </div>
         </div>
@@ -567,56 +567,50 @@
   <!-- ─── SLIDE 7 — TASK A RESULTS ─── -->
   <div class="slide" id="s7">
     <div class="slide-label">Results — Task A</div>
-    <h2>Session Duration: <span style="color:var(--danger)">A Deliberate Negative Result</span></h2>
+    <h2>Session Duration: <span style="color:var(--warn)">Modest Positive Signal</span></h2>
     <div class="cols cols-2 flex-1">
       <div style="display:flex;flex-direction:column;gap:16px;">
-        <div class="card card-red">
-          <h3 style="color:var(--danger);">All ML models underperform the mean baseline</h3>
-          <p>On the held-out test set, Ridge / RF / GB all achieve <strong>R² &lt; −0.45</strong>, worse than simply predicting the global mean for every session.</p>
-        </div>
-        <div class="callout callout-red">
-          <strong>Why?</strong> Session duration is drawn from a broad uniform distribution (30–239 min). All feature-target Pearson correlations are below |r| = 0.15. No pre-session feature carries predictive power at the population level.
-        </div>
         <div class="card card-green">
-          <h3>Why this is a valuable finding</h3>
-          <p>It specifies exactly what data is needed next:</p>
-          <ul style="margin-top:8px;">
-            <li>User-level session history (individual habits)</li>
-            <li>Real-time queue depth signals</li>
-            <li>Real operational data (not synthetic)</li>
-          </ul>
+          <h3>ML beats baselines on real data</h3>
+          <p>Gradient Boosting achieves <strong>R² = 0.153</strong> and MAE = 97.15 min — a 9.3% reduction vs. the mean baseline (MAE = 107.11). Cross-validated R² = 0.136 ± 0.059 confirms it generalises.</p>
+        </div>
+        <div class="callout" style="font-size:0.82rem;">
+          <strong>Why?</strong> Real sessions have genuine station-level and time-of-day duration patterns (e.g. commuter stations = shorter sessions). These patterns are absent from synthetic data, which used a uniform distribution.
+        </div>
+        <div class="card card-red">
+          <h3 style="color:var(--danger);">But: R² = 0.15 means 85% unexplained</h3>
+          <p>Station identity + time explains only ~15% of duration variance. <strong>User-level history</strong> is the most promising missing signal — individual charging habits are far more predictive.</p>
         </div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
         <table>
           <thead><tr><th>Model</th><th>MAE (min)</th><th>RMSE</th><th>R²</th></tr></thead>
           <tbody>
-            <tr class="highlight-green"><td>Baseline: Mean ★</td><td>52.81</td><td>60.82</td><td>−0.007</td></tr>
-            <tr class="highlight-green"><td>Baseline: Median</td><td>52.73</td><td>60.76</td><td>−0.005</td></tr>
-            <tr class="highlight-green"><td>Charger-type Mean</td><td>52.80</td><td>60.85</td><td>−0.008</td></tr>
-            <tr class="highlight-red"><td>Ridge Regression</td><td>60.75</td><td>73.49</td><td>−0.470</td></tr>
-            <tr class="highlight-red"><td>Random Forest</td><td>60.20</td><td>73.22</td><td>−0.460</td></tr>
-            <tr class="highlight-red"><td>Gradient Boosting</td><td>59.82</td><td>73.04</td><td>−0.452</td></tr>
+            <tr><td>Baseline: Mean</td><td>107.11</td><td>186.11</td><td>−0.009</td></tr>
+            <tr><td>Baseline: Median</td><td>102.06</td><td>194.25</td><td>−0.099</td></tr>
+            <tr><td>Ridge Regression</td><td>107.65</td><td>174.30</td><td>+0.115</td></tr>
+            <tr><td>Random Forest</td><td>97.57</td><td>172.53</td><td>+0.133</td></tr>
+            <tr class="highlight-green"><td>Gradient Boosting ★</td><td>97.15</td><td>170.57</td><td>+0.153</td></tr>
           </tbody>
         </table>
         <div style="margin-top:8px;">
-          <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;">MAE comparison — lower is better (min)</div>
+          <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px;">MAE — lower is better (min) · baseline = 107.1</div>
           <div class="bar-chart">
             <div class="bar-row">
               <div class="bar-label">Baseline Mean</div>
-              <div class="bar-track"><div class="bar-fill bar-green" style="width:69.3%">52.8</div></div>
+              <div class="bar-track"><div class="bar-fill bar-gray" style="width:100%">107.1</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Ridge Regression</div>
-              <div class="bar-track"><div class="bar-fill bar-red" style="width:79.8%">60.8</div></div>
+              <div class="bar-track"><div class="bar-fill bar-blue" style="width:100%">107.7</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Random Forest</div>
-              <div class="bar-track"><div class="bar-fill bar-red" style="width:79.0%">60.2</div></div>
+              <div class="bar-track"><div class="bar-fill bar-green" style="width:91.1%">97.6</div></div>
             </div>
             <div class="bar-row">
               <div class="bar-label">Gradient Boosting</div>
-              <div class="bar-track"><div class="bar-fill bar-red" style="width:78.5%">59.8</div></div>
+              <div class="bar-track"><div class="bar-fill bar-green" style="width:90.7%">97.2</div></div>
             </div>
           </div>
         </div>
@@ -627,65 +621,106 @@
   <!-- ─── SLIDE 8 — ABLATION ─── -->
   <div class="slide" id="s8">
     <div class="slide-label">Feature Ablation — Task B</div>
-    <h2>One Feature Rules Them All</h2>
+    <h2>is_occupied Still Dominates — But Real Data Has Nuance</h2>
     <div class="cols cols-1-2 flex-1">
       <div style="display:flex;flex-direction:column;gap:16px;justify-content:center;">
         <div class="card card-red">
           <div class="stat stat-red">
-            <div class="stat-value">−0.740</div>
+            <div class="stat-value">−0.241</div>
             <div class="stat-label">F1 drop when is_occupied removed</div>
           </div>
-          <p style="margin-top:12px;font-size:0.85rem;">Removing current occupancy alone drops CV F1 from <strong>0.761 → 0.021</strong>. The model essentially collapses.</p>
+          <p style="margin-top:12px;font-size:0.85rem;">Removing current occupancy drops CV F1 from <strong>0.872 → 0.631</strong>. Still important — but the model doesn't collapse on real data.</p>
         </div>
         <div class="callout">
-          <strong>Interpretation:</strong> A session in progress at time T typically continues into T+1 (mean duration 134 min &gt;&gt; 60 min slot). The classifier learns "busy now → busy next hour."
+          <strong>Why different from synthetic?</strong> With real Boulder demand peaks, temporal features are genuinely informative. Even without is_occupied, the model gets F1 = 0.631 by learning peak-hour patterns.
         </div>
         <div class="callout callout-green">
-          <strong>Operational implication:</strong> Real-time occupancy sensors at stations are a <em>prerequisite</em> for any practical recommendation system. OCPP-compliant EVSE already emit this signal.
+          <strong>Operational implication:</strong> Real-time occupancy sensors remain the most valuable input — but temporal and station-level features provide meaningful backup signal.
         </div>
       </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
-        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px;">F1 when feature group is removed (lower = more important)</div>
+        <div style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px;">CV F1 when feature group is removed · full model = 0.872</div>
         <div class="bar-chart">
           <div class="bar-row">
-            <div class="bar-label">is_occupied</div>
-            <div class="bar-track"><div class="bar-fill bar-red" style="width:2.7%">0.021</div></div>
-          </div>
-          <div class="bar-row">
-            <div class="bar-label">Station history</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:100%">0.763</div></div>
-          </div>
-          <div class="bar-row">
-            <div class="bar-label">Charger type</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.762</div></div>
-          </div>
-          <div class="bar-row">
-            <div class="bar-label">Location</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.762</div></div>
+            <div class="bar-label">is_occupied ⚡</div>
+            <div class="bar-track"><div class="bar-fill bar-red" style="width:72.4%">0.631 (−0.241)</div></div>
           </div>
           <div class="bar-row">
             <div class="bar-label">Time (cyclic)</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.8%">0.761</div></div>
-          </div>
-          <div class="bar-row">
-            <div class="bar-label">Global hour rate</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.8%">0.870</div></div>
           </div>
           <div class="bar-row">
             <div class="bar-label">Month</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.870</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Station history</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.871</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Global hour rate</div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.9%">0.871</div></div>
           </div>
           <div class="bar-row">
             <div class="bar-label">Is weekend</div>
-            <div class="bar-track"><div class="bar-fill bar-blue" style="width:99.7%">0.761</div></div>
+            <div class="bar-track"><div class="bar-fill bar-blue" style="width:100%">0.872</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Station ID dummies</div>
+            <div class="bar-track"><div class="bar-fill bar-green" style="width:100.3%">0.874 (+0.003)</div></div>
           </div>
         </div>
-        <p style="font-size:0.78rem;color:var(--muted);margin-top:8px;">All other feature groups contribute &lt;0.001 F1. The uniform synthetic arrival distribution eliminates temporal demand peaks.</p>
+        <p style="font-size:0.78rem;color:var(--muted);margin-top:8px;">With synthetic data: removing is_occupied → F1 collapsed to 0.021 (−0.740). Real Boulder demand peaks make all other features substantively informative.</p>
       </div>
     </div>
   </div>
 
-  <!-- ─── SLIDE 9 — RECOMMENDATION ─── -->
+  <!-- ─── SLIDE 9 — RANGE FEASIBILITY ─── -->
+  <div class="slide" id="s9r">
+    <div class="slide-label">Range Feasibility</div>
+    <h2>Can the Vehicle Actually Reach the Station?</h2>
+    <div class="cols cols-2 flex-1">
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card card-accent">
+          <h3>The practical constraint</h3>
+          <p>Recommending a station that the vehicle cannot reach is worse than useless. Before scoring, we apply a hard <strong>range feasibility pre-filter</strong> — eliminating any station outside the vehicle's current usable range.</p>
+        </div>
+        <div class="formula" style="font-size:0.95rem;text-align:left;line-height:1.9;">
+          r<sub>usable</sub> = SoC × C<sub>bat</sub> × η × (1 − δ)<br>
+          <span style="color:var(--muted);font-size:0.78rem;">
+            C<sub>bat</sub> = 60 kWh &nbsp;·&nbsp; η = 5.5 km/kWh &nbsp;·&nbsp; δ = 0.15 safety buffer
+          </span><br>
+          <span style="color:var(--accent3);">score(S) = 0 if dist(user, S) &gt; r<sub>usable</sub></span>
+        </div>
+        <div class="card card-green">
+          <h3>Station distance via Haversine</h3>
+          <p>Lat/lon from AFDC database. Great-circle distance computed per query. Example: <strong>Junction St → Reservoir = 5.65 km</strong> (Boulder's longest station-to-station route).</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <h3>Sensitivity by vehicle &amp; SoC scenario</h3>
+          <table style="margin-top:8px;">
+            <thead><tr><th>Scenario</th><th>Avg range</th><th>% eliminated</th></tr></thead>
+            <tbody>
+              <tr class="highlight-green"><td>60 kWh EV · 10–50% SoC (modern)</td><td>84 km</td><td>0.0%</td></tr>
+              <tr class="highlight-green"><td>40 kWh EV · 5–20% SoC (low charge)</td><td>23 km</td><td>0.2%</td></tr>
+              <tr class="highlight"><td>24 kWh EV · 5–15% SoC (compact)</td><td>11 km</td><td>4.6%</td></tr>
+              <tr class="highlight-red"><td>24 kWh EV · 2–8% SoC (critical)</td><td>5.6 km</td><td>34.2%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout callout-green" style="font-size:0.85rem;">
+          <strong>Key finding:</strong> Within Boulder's compact network (max ~13 km diameter), modern EVs (≥40 kWh) face no range constraint. The filter activates for <em>compact or old EVs at critically low SoC</em> — exactly the situation where a driver needs correct guidance most.
+        </div>
+        <div class="callout" style="font-size:0.85rem;">
+          <strong>Deployment note:</strong> In a real system, SoC is read from the vehicle's API (e.g., OBD-II, Tesla API, OCPP EVSE handshake). The filter adds no perceptible latency — it's a simple distance comparison before model inference.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── SLIDE 10 — RECOMMENDATION ─── -->
   <div class="slide" id="s9">
     <div class="slide-label">Recommendation System</div>
     <h2>Putting It All Together</h2>
@@ -706,13 +741,13 @@
         </div>
         <div class="card card-green">
           <div class="stat stat-green">
-            <div class="stat-value">~78%</div>
-            <div class="stat-label">Hit rate — top station was actually free</div>
+            <div class="stat-value">500</div>
+            <div class="stat-label">Queries simulated — all 48 stations scored each</div>
           </div>
-          <p style="margin-top:10px;font-size:0.82rem;">200 simulated queries drawn uniformly from the test period. Primary driver is Task B accuracy.</p>
+          <p style="margin-top:10px;font-size:0.82rem;">System recommends the <strong>most available</strong> station, not the most popular one. This is the design goal: redirect drivers away from busy stations.</p>
         </div>
         <div class="callout callout-red" style="font-size:0.82rem;">
-          Substituting Task A's prediction with the global mean has <strong>negligible impact</strong> on hit rate — consistent with the Task A negative result.
+          <strong>Hit rate vs. historical choices:</strong> Model 0.40% · Random 3.12% · Most-popular 7.80%. The model scores <em>lower</em> against historical picks because it recommends free stations — which by definition are less visited.
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:16px;">
@@ -731,15 +766,15 @@
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
             <div style="display:flex;gap:10px;align-items:flex-start;">
               <span style="color:var(--accent);font-size:1.2rem;">①</span>
-              <div><strong style="font-size:0.85rem;">Real-time occupancy sensors</strong><br><span style="font-size:0.78rem;color:var(--muted);">OCPP EVSE already emit this — aggregation via network API is the missing link</span></div>
+              <div><strong style="font-size:0.85rem;">Real-time occupancy sensors</strong><br><span style="font-size:0.78rem;color:var(--muted);">Ablation: removing is_occupied drops F1 by 0.241. OCPP EVSE already emit this signal.</span></div>
             </div>
             <div style="display:flex;gap:10px;align-items:flex-start;">
               <span style="color:var(--accent);font-size:1.2rem;">②</span>
-              <div><strong style="font-size:0.85rem;">User-level session history</strong><br><span style="font-size:0.78rem;color:var(--muted);">Median personal duration far outperforms population-level models</span></div>
+              <div><strong style="font-size:0.85rem;">User-level session history</strong><br><span style="font-size:0.78rem;color:var(--muted);">Task A R² = 0.15 — personal history would push this much higher</span></div>
             </div>
             <div style="display:flex;gap:10px;align-items:flex-start;">
               <span style="color:var(--accent);font-size:1.2rem;">③</span>
-              <div><strong style="font-size:0.85rem;">Queue depth data</strong><br><span style="font-size:0.78rem;color:var(--muted);">Number of vehicles queuing is a direct wait-time signal</span></div>
+              <div><strong style="font-size:0.85rem;">Availability-aware routing</strong><br><span style="font-size:0.78rem;color:var(--muted);">Redirect to free stations, not popular ones — the core value over simple ranking</span></div>
             </div>
           </div>
         </div>
@@ -754,16 +789,16 @@
     <div class="cols cols-2 flex-1">
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="card card-green">
-          <div style="font-size:0.7rem;color:var(--accent3);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">What works</div>
-          <p><strong>Occupancy prediction (Task B)</strong> is viable with ML. Gradient Boosting achieves F1 = 0.756, AUC = 0.847 — +0.498 over the best heuristic. Stable across 5 CV folds.</p>
+          <div style="font-size:0.7rem;color:var(--accent3);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Task B — Strong result</div>
+          <p><strong>Occupancy prediction</strong> works. Gradient Boosting achieves F1 = 0.919, AUC = 0.963 — +0.243 over the peak-hour heuristic (which itself reaches 0.677 on real data). CV stable at 0.872 ± 0.037.</p>
         </div>
-        <div class="card card-red">
-          <div style="font-size:0.7rem;color:var(--danger);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">What doesn't (and why that matters)</div>
-          <p><strong>Session duration (Task A)</strong> cannot be predicted from pre-session features alone. R² &lt; −0.45 on test. A rigorous negative result is more valuable than a spurious positive.</p>
+        <div class="card" style="border-color:var(--warn);">
+          <div style="font-size:0.7rem;color:var(--warn);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Task A — Weak positive result</div>
+          <p><strong>Session duration</strong> can be partially predicted from real data (R² = 0.153, MAE = 97 min). Station identity and time carry real signal — but 85% of variance remains unexplained without user history.</p>
         </div>
         <div class="card">
-          <div style="font-size:0.7rem;color:var(--warn);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">The critical insight</div>
-          <p>Current occupancy state drives <strong>97% of Task B performance</strong>. Without real-time sensors, the classifier is essentially blind.</p>
+          <div style="font-size:0.7rem;color:var(--accent);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Real vs. synthetic — the key difference</div>
+          <p>On synthetic data, removing is_occupied collapsed Task B F1 by <strong>0.740</strong>. On real Boulder data, the drop is <strong>0.241</strong> — temporal and station features are genuinely informative when real demand patterns exist.</p>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px;">
@@ -774,6 +809,9 @@
               <span style="color:var(--muted);">Notebooks (end-to-end pipeline)</span><span class="tag tag-green">6</span>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
+              <span style="color:var(--muted);">Real sessions analysed</span><span class="tag tag-green">136,105</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
               <span style="color:var(--muted);">Figures generated</span><span class="tag tag-green">40</span>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
@@ -782,15 +820,12 @@
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
               <span style="color:var(--muted);">Research paper (IEEE format)</span><span class="tag tag-blue">paper.tex</span>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;">
-              <span style="color:var(--muted);">CV folds validated</span><span class="tag tag-green">5-fold TSS</span>
-            </div>
           </div>
         </div>
         <div class="card card-purple">
           <div style="font-size:0.7rem;color:var(--accent2);font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">Future work</div>
           <ul style="font-size:0.82rem;">
-            <li>Real session data from ACN-Data / ChargePoint API</li>
+            <li>Multi-city datasets &amp; DC fast-charging networks</li>
             <li>User-level duration personalisation</li>
             <li>Route-aware multi-stop recommendation</li>
             <li>OCPP real-time occupancy integration</li>
@@ -804,23 +839,23 @@
   <div class="slide" id="s_end">
     <div class="slide-label">Thank you</div>
     <h1 style="font-size:2.8rem;">Data-Driven EV Charging<br><span class="gradient-text">Station Recommendation</span></h1>
-    <p style="margin-top:20px;font-size:1rem;max-width:520px;">A complete ML research pipeline from raw data to IEEE conference paper. Task B delivers reliable occupancy prediction. Task A surfaces a rigorous negative result that defines the path forward.</p>
+    <p style="margin-top:20px;font-size:1rem;max-width:580px;">A complete ML research pipeline on <strong>136,105 real sessions</strong> from Boulder, Colorado — from raw data to IEEE conference paper. Task B delivers strong occupancy prediction. Task A shows real data has signal that synthetic data hides.</p>
     <div style="margin-top:48px;display:flex;gap:20px;flex-wrap:wrap;justify-content:center;">
       <div class="card" style="min-width:160px;text-align:center;">
-        <div style="font-size:2rem;font-weight:800;color:var(--accent3);">0.756</div>
+        <div style="font-size:2rem;font-weight:800;color:var(--accent3);">0.919</div>
         <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task B F1</div>
       </div>
       <div class="card" style="min-width:160px;text-align:center;">
-        <div style="font-size:2rem;font-weight:800;color:var(--accent);">0.847</div>
+        <div style="font-size:2rem;font-weight:800;color:var(--accent);">0.963</div>
         <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task B AUC</div>
       </div>
       <div class="card" style="min-width:160px;text-align:center;">
-        <div style="font-size:2rem;font-weight:800;color:var(--danger);">&lt; −0.45</div>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task A R² (negative result)</div>
+        <div style="font-size:2rem;font-weight:800;color:var(--warn);">0.153</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Task A R² (weak positive)</div>
       </div>
       <div class="card" style="min-width:160px;text-align:center;">
-        <div style="font-size:2rem;font-weight:800;color:var(--accent2);">~78%</div>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Recommendation hit rate</div>
+        <div style="font-size:2rem;font-weight:800;color:var(--accent2);">136K</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">Real sessions · 6 years</div>
       </div>
     </div>
   </div>

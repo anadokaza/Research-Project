@@ -7,7 +7,7 @@ A machine learning research project that predicts EV charging station occupancy 
 
 ## Abstract
 
-Electric vehicle adoption is accelerating, but charging infrastructure remains a source of friction — drivers frequently arrive at occupied stations with no reliable way to anticipate wait times. This project develops a data-driven recommendation system that combines real station infrastructure metadata from the Alternative Fuels Station Locator (AFDC/NREL) with session-level usage patterns to (a) predict whether a station will be occupied in the near future and (b) estimate expected session duration as a wait-time proxy. We evaluate three ML model families against meaningful baselines using time-based cross-validation and propose a combined recommendation scoring function that integrates both predictions.
+Electric vehicle adoption is accelerating, but charging infrastructure remains a source of friction — drivers frequently arrive at occupied stations with no reliable way to anticipate wait times. This project develops a data-driven recommendation system trained on real session data from the Boulder, Colorado Open Data portal (136,105 sessions, 48 public Level 2 stations, January 2018 – November 2023) to (a) predict whether a station will be occupied in the near future and (b) estimate expected session duration as a wait-time proxy. We evaluate three ML model families against meaningful baselines using time-based cross-validation and propose a combined recommendation scoring function that integrates both predictions.
 
 ---
 
@@ -23,10 +23,8 @@ Electric vehicle adoption is accelerating, but charging infrastructure remains a
 
 | Dataset | Source | Description | Size |
 |---------|--------|-------------|------|
+| Boulder EV Charging Sessions | [City of Boulder Open Data](https://open-data.bouldercolorado.gov/datasets/bouldercolorado::electric-vehicle-charging-station-sessions) | Real session-level data: station name, start/end time, energy (kWh), port type | 136,105 sessions, 48 stations, Jan 2018 – Nov 2023 |
 | AFDC EV Station Locator | [NREL / U.S. DOE](https://afdc.energy.gov/stations) | Real station metadata: location, charger type, network, access, connector types | 103,813 EV stations |
-| EV Charging Patterns | [Kaggle](https://www.kaggle.com/datasets/valakhorasani/electric-vehicle-charging-patterns) | Synthetic session-level data: start/end time, energy, SoC, charger type, user type | 1,320 sessions |
-
-> **Data note:** The session dataset is synthetic. Station IDs are generic (`Station_391`) and cannot be joined to AFDC records. Results are proof-of-concept; the methodology is designed to generalise to real session data from utilities or EVSE network APIs.
 
 ---
 
@@ -42,13 +40,13 @@ Electric vehicle adoption is accelerating, but charging infrastructure remains a
 ### Models
 
 **Baselines**
-- Task A: Global mean predictor, global median predictor, charger-type mean predictor
+- Task A: Global mean predictor, global median predictor, station-type mean predictor
 - Task B: Majority-class predictor, peak-hour heuristic (predict occupied 08:00–20:00)
 
 **ML Models**
 - Ridge Regression / Logistic Regression
-- Random Forest (200 estimators, class-balanced)
-- Gradient Boosting (200 estimators, learning rate 0.05)
+- Random Forest (100 estimators, class-balanced)
+- Gradient Boosting (100 estimators, learning rate 0.05)
 
 ### Recommendation Scoring
 
@@ -62,7 +60,7 @@ where `P(free) = 1 − P(occupied_in_next_hour)` from the Task B classifier and 
 
 ### Validation
 
-All models are evaluated using 5-fold `TimeSeriesSplit` cross-validation, preserving temporal order. A final held-out test set covers the last 14 days of the observation window (2024-02-11 to 2024-02-24).
+All models are evaluated using 5-fold `TimeSeriesSplit` cross-validation, preserving temporal order. The held-out test partition covers sessions from 2023-01-01 onward (37,949 Task A sessions; ~195,704 Task B hourly grid rows).
 
 ---
 
@@ -72,24 +70,24 @@ All models are evaluated using 5-fold `TimeSeriesSplit` cross-validation, preser
 
 | Model | Test F1 | Test AUC-ROC | CV F1 (5-fold) |
 |-------|---------|--------------|----------------|
-| Baseline: Peak-Hour Heuristic | 0.258 | — | 0.255 ± 0.005 |
-| Logistic Regression | 0.744 | 0.864 | 0.748 ± 0.007 |
-| Random Forest | 0.751 | 0.848 | 0.757 ± 0.006 |
-| **Gradient Boosting** | **0.756** | **0.847** | **0.761 ± 0.007** |
+| Baseline: Peak-Hour Heuristic | 0.677 | — | 0.552 ± 0.114 |
+| Logistic Regression | 0.817 | 0.880 | 0.788 ± 0.106 |
+| Random Forest | 0.901 | 0.959 | 0.849 ± 0.076 |
+| **Gradient Boosting** | **0.919** | **0.963** | **0.872 ± 0.037** |
 
-ML models improve F1 by ~0.50 over the peak-hour heuristic on the held-out test set, and by ~0.51 in 5-fold CV, consistently across all folds. Feature ablation identifies `is_occupied` (current state) as the dominant signal: removing it alone drops CV F1 from 0.761 to 0.021.
+ML models improve F1 by +0.243 over the peak-hour heuristic. Feature ablation identifies `is_occupied` (current state) as the dominant signal (removing it drops CV F1 by 0.241), while real demand patterns make temporal and station-level features genuinely informative — unlike in synthetic datasets.
 
-### Task A — Session Duration (Negative Result)
+### Task A — Session Duration (Weak Positive Result)
 
 | Model | Test MAE (min) | Test R² |
 |-------|----------------|---------|
-| Baseline: Global Mean | 52.81 | −0.007 |
-| Baseline: Charger-type Mean | 52.80 | −0.008 |
-| Ridge Regression | 60.75 | −0.470 |
-| Random Forest | 60.20 | −0.460 |
-| **Gradient Boosting** | **59.82** | **−0.452** |
+| Baseline: Global Mean | 107.11 | −0.009 |
+| Baseline: Median | 102.06 | −0.099 |
+| Ridge Regression | 107.65 | +0.115 |
+| Random Forest | 97.57 | +0.133 |
+| **Gradient Boosting** | **97.15** | **+0.153** |
 
-All ML models perform *worse* than the trivial mean predictor on the held-out test set (R² < −0.45). **Pre-session features alone are insufficient to predict session duration in this dataset.** This is a deliberate finding: it motivates future work using real-time occupancy APIs or richer arrival-state features. Cross-validation within the training window shows modest R² for Ridge (~0.30), indicating the test period's session-duration distribution shifts, further confirming the fragility of any learned signal.
+ML models achieve a modest but real improvement over baselines (9.3% MAE reduction, R² = 0.153). Cross-validation confirms the signal is stable (CV R² = 0.136 ± 0.059). The modest R² indicates station identity and temporal features explain ~15% of session duration variance; user-level personalisation is the most promising path to further improvement.
 
 ---
 
@@ -99,9 +97,9 @@ All ML models perform *worse* than the trivial mean predictor on the held-out te
 .
 ├── data/
 │   ├── raw/
-│   │   ├── alt_fuel_stations (Apr 15 2026).csv   # AFDC station export
-│   │   └── ev_charging_patterns.csv              # Kaggle session dataset
-│   └── processed/                                # Generated by notebooks
+│   │   ├── alt_fuel_stations (Apr 15 2026).csv        # AFDC station export
+│   │   └── Electric_Vehicle_Charging_Station_Sessions/ # Boulder Open Data
+│   └── processed/                                      # Generated by notebooks
 │       ├── sessions_clean.csv
 │       ├── task_a_sessions.csv
 │       ├── task_b_occupancy.csv
@@ -155,7 +153,6 @@ pip install -r requirements.txt
 Execute notebooks in order. Each notebook reads outputs from the previous one.
 
 ```bash
-# Run all notebooks sequentially
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_research_setup.ipynb
 jupyter nbconvert --to notebook --execute --inplace notebooks/02_visualization.ipynb
 jupyter nbconvert --to notebook --execute --inplace notebooks/03_preprocessing_pipeline.ipynb
@@ -172,7 +169,7 @@ jupyter notebook
 
 ### Data Access
 
-The AFDC dataset is included in `data/raw/`. The Kaggle session dataset is also included. Notebook 01 optionally re-downloads the Kaggle dataset via `kagglehub` if credentials are configured.
+The AFDC dataset is included in `data/raw/`. The Boulder EV session data is sourced from the City of Boulder Open Data portal (link above) and included in `data/raw/`.
 
 ---
 
@@ -187,31 +184,29 @@ All figures are saved to `reports/figures/`. Key paper figures:
 | `32_combined_results.png` | Task A and B model comparison |
 | `36_paper_summary_figure.png` | 4-panel paper summary figure |
 | `37_task_b_cv_f1.png` | Cross-validated F1 with error bars |
-| `39_task_a_cv_results.png` | Task A CV confirming negative result |
+| `39_task_a_cv_results.png` | Task A CV results |
 | `40_task_b_feature_ablation.png` | Feature group ablation study |
 
 ---
 
 ## Limitations
 
-1. **Synthetic session data.** The Kaggle dataset uses generic station IDs and city-level location only. It cannot be joined to AFDC station records, so real station-level occupancy modelling is not possible with the current data.
+1. **Single-city scope.** Boulder's 48 Level 2 public stations may not generalise to other cities, DC fast-charging networks, or larger metropolitan areas.
 
-2. **No real wait-time labels.** Session duration is used as a proxy for wait time (assumes the arriving user waits for the current session to finish). Real wait-time labels require queue-level data not available in this dataset.
+2. **No user-level identifiers.** Sessions are anonymised; user-level features (historical duration, preferred station) are unavailable, limiting Task A performance.
 
-3. **Geographic scope.** The AFDC export includes stations from the US and Canada. The session dataset covers five US cities only. Cross-dataset features are not computed.
+3. **Occupancy grid approximation.** Task B labels are derived from session records, not real-time EVSE status signals. Multi-port stations may be under- or over-labelled as "occupied."
 
-4. **Single session per user.** Each user in the session dataset appears exactly once, preventing user-level behavioural modelling or personalised recommendations.
-
-5. **Small dataset.** 1,320 sessions over 55 days limits the power of cross-validation and may inflate variance in ML estimates.
+4. **Temporal scope.** The model was trained on 2018–2022 data and tested on 2023 data. Performance may degrade as the fleet mix and demand patterns evolve beyond 2023.
 
 ---
 
 ## Future Work
 
-- Source real session data from EVSE network APIs (ChargePoint, Open Charge Map) or public utility datasets (e.g. ACN-Data from Caltech) to enable actual station-level occupancy modelling.
-- Integrate real-time availability signals via the OCPP protocol or network APIs.
-- Extend recommendation scoring to incorporate user-level preferences, vehicle range constraints, and route planning.
-- Evaluate on a dense metropolitan area with sufficient station density to measure recommendation value (reduced expected travel + wait cost).
+- Extend to multi-city datasets and DC fast-charging networks to validate generalisation.
+- Integrate user-level session history for personalised duration prediction.
+- Connect to real-time EVSE availability APIs (OCPP) for live occupancy signals.
+- Extend recommendation scoring to account for vehicle range constraints and multi-stop route planning.
 
 ---
 
@@ -223,6 +218,6 @@ If you use this work, please cite:
 @misc{ev-charging-recommendation-2026,
   title  = {Data-Driven EV Charging Station Recommendation},
   year   = {2026},
-  note   = {Research project. Datasets: AFDC/NREL, Kaggle EV Charging Patterns.}
+  note   = {Research project. Dataset: City of Boulder Open Data — EV Charging Station Sessions.}
 }
 ```

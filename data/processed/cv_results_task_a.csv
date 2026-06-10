@@ -1,5 +1,5 @@
 Model,MAE Mean,MAE Std,R2 Mean,R2 Std
-Baseline: Mean,44.83,2.39,0.1981,0.0682
-Ridge Regression,40.64,2.58,0.3046,0.0737
-Random Forest,41.3,1.79,0.2855,0.0435
-Gradient Boosting,43.05,2.56,0.2032,0.0847
+Baseline: Mean,95.42,8.45,0.0164,0.0607
+Ridge Regression,93.17,7.65,0.0672,0.0701
+Random Forest,88.57,7.01,0.1187,0.0724
+Gradient Boosting,88.91,8.08,0.1362,0.0594
